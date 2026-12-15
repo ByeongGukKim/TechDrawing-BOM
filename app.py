@@ -1,4 +1,5 @@
 """Local drawing review dashboard."""
+import base64
 import hashlib
 import io
 import json
@@ -9,6 +10,8 @@ import streamlit as st
 from PIL import Image
 from run_local import BASE
 from analysis_job import launch, poll
+from map_viewer import show_map
+from review_book import individual_parts
 
 st.set_page_config(page_title="BP · 도면 분석", layout="wide")
 
@@ -44,26 +47,53 @@ def prepare_pdfs(uploads, update):
     return pdf, pages
 
 
-@st.cache_data(max_entries=60,show_spinner=False)
-def raster_preview(path, height, uniform=False):
+def png_uri(data):
+    # A data URI keeps Streamlit from resizing the bitmap to its CSS width.
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+
+
+@st.cache_data(max_entries=60, show_spinner=False)
+def raster_preview(path, height, uniform=False, width="stretch"):
     with fitz.open(path) as pdf:
         page = pdf[0]
-        zoom = min(1800/page.rect.width, 2*height/page.rect.height)
-        pix=page.get_pixmap(matrix=fitz.Matrix(zoom,zoom))
+        # Preserve the common comparison frame, with four samples per CSS pixel.
+        frame_width = 4*width if isinstance(width,int) else 2400
+        frame_height = round(frame_width*height/900)
+        zoom = min(frame_width/page.rect.width, frame_height/page.rect.height)
+        pix = page.get_pixmap(matrix=fitz.Matrix(zoom,zoom))
         if not uniform:
-            return pix.tobytes("png")
-        # Keep the drawing's proportions inside a common preview frame.
-        frame=Image.new("RGB",(1800,2*height),"white")
+            return png_uri(pix.tobytes("png"))
+        frame = Image.new("RGB",(frame_width,frame_height),"white")
         frame.paste(Image.frombytes("RGB",(pix.width,pix.height),pix.samples),
                     ((frame.width-pix.width)//2,(frame.height-pix.height)//2))
-        buf=io.BytesIO()
+        buf = io.BytesIO()
         frame.save(buf,format="PNG")
-        return buf.getvalue()
+        return png_uri(buf.getvalue())
 
 
-def preview(path, height, label, *, uniform=False):
+@st.cache_data(max_entries=8, show_spinner=False)
+def map_preview(path):
+    with fitz.open(path) as pdf:
+        page = pdf[0]
+        # Glyphs as paths avoid font substitution in the browser.
+        try:
+            svg = page.get_svg_image(text_as_path=True)
+            if svg.startswith("<svg") and len(svg.encode("utf8")) <= 12_000_000:
+                return svg
+        except (ValueError, RuntimeError):
+            pass
+        # Bound memory and message size for exceptionally complex drawings.
+        zoom = min(4096/page.rect.width, 3072/page.rect.height)
+        return png_uri(page.get_pixmap(matrix=fitz.Matrix(zoom,zoom)).tobytes("png"))
+
+
+def preview(path, height, label, *, uniform=False, width="stretch", vector=False):
     if path.suffix == ".pdf":
-        st.image(raster_preview(str(path),height,uniform),width="stretch",output_format="PNG")
+        image = map_preview(str(path)) if vector else raster_preview(str(path),height,uniform,width)
+        if vector:
+            show_map(image, key=f"viewer_{path.parent.parent.name}_{path.parent.name}_{path.stem}")
+        else:
+            st.image(image,width=width)
         code = path.parent.name
         st.download_button(label, path.read_bytes, file_name=f"{code}_{path.name}",
                            mime="application/pdf",key=str(path),on_click="ignore")
@@ -96,7 +126,7 @@ def part_list(root, parts, pages, dimensions, membership):
     layout=[2.15,.85,1.55,2.25,1.25,1.3,1.2]
     with st.container(border=True):
         headers=st.columns(layout,vertical_alignment="center")
-        for cell,title in zip(headers,["부품","수량","기재 치수 (mm)","가공 지시 후보","공통 그룹","이미지","치수 원문"]):
+        for cell,title in zip(headers,["부품","수량","기재 치수 (mm)","가공 지시 후보","집계 PDF 번호","이미지","규격 근거"]):
             cell.caption(title)
         for row in parts:
             code,label,qty=row[0],row[2],row[5]
@@ -127,26 +157,26 @@ def drawing(root, doc, rows, pages, dimensions, membership):
     code, name = doc[:2]
     parts = [r for r in rows if r[0] == code]
     qty = sum(r[10] for r in parts)
-    st.subheader(f"{name} · {code}")
+    heading,download=st.columns([4,1.5],vertical_alignment="center")
+    heading.subheader(f"{name} · {code}")
+    report_path=root/"reports"/f"{code}.pdf"
+    if report_path.is_file():
+        download.download_button("도면 개별 부품 PDF",report_path.read_bytes,file_name=report_path.name,
+                                 mime="application/pdf",key=f"report_{root.name}_{code}",
+                                 type="primary",width="stretch",on_click="ignore",
+                                 help="원본 도면과 위치도 뒤에 추출한 부품 PDF를 한 부품씩 그대로 붙여 저장합니다.")
     st.caption(f"PDF {doc[2]}쪽   /   대표 {doc[6]}쪽   /   후보 {len(parts)}종   /   검출 위치 {qty}개")
     if pages:
         sources = [pages[int(i)] for i in str(doc[2]).split(",")]
         st.text("원본 파일  " + " · ".join(f"{name} ({n}쪽)" for name, n in sources))
     st.markdown("#### 부품 위치도")
-    preview(root/doc[7],800,"위치도 PDF")
+    preview(root/doc[7],800,"위치도 PDF",vector=True)
     part_list(root,parts,pages,dimensions,membership)
     panel=st.expander("원본 도면 보기",key=f"original_{root.name}_{code}",on_change="rerun")
     if panel.open:
         with panel:
             for path in sorted((root/code).glob("full_page*.*")):
                 preview(path,900,f"{path.stem} PDF")
-    index=root/"instructions.json"
-    if index.exists():
-        notes=[r for r in json.loads(index.read_text(encoding="utf8")) if r[0]==code]
-        if notes:
-            with st.expander("도면 가공 지시 원문"):
-                for _,page,note in notes:
-                    st.text(f"p.{page}   {note}")
 
 
 def choose_drawing(key, code):
@@ -188,12 +218,9 @@ def drawing_navigation(root, docs, has_summary):
 
 def common_parts(root, summary):
     groups=summary["groups"]
-    heading,download=st.columns([4,1])
-    heading.subheader("공통 부품 총집계")
-    book=root/"BOM_common.pdf"
-    if groups and book.exists():
-        download.download_button("비교 PDF 저장",book.read_bytes,file_name=book.name,
-                                 mime="application/pdf",width="stretch",on_click="ignore")
+    singles = list(individual_parts(groups, summary["excluded"]))
+    st.subheader("공통 부품 총집계")
+    st.caption(f"부품 집계 PDF에는 공통 {len(groups)}그룹과 개별 부품 {len(singles)}건이 들어 있습니다. 대표·개별 부품은 추출본 한 장씩, 공통 그룹의 나머지 부품은 다음 비교 페이지에 표시합니다.")
     st.caption("서로 다른 도면의 대표 형상을 회전해 외곽과 구멍 배치를 비교했습니다. 형상 합계에는 가공 조건이 다른 후보도 포함됩니다.")
     if groups:
         cols=st.columns(3)
@@ -222,7 +249,8 @@ def common_parts(root, summary):
                     st.caption(item["name"])
                     st.button("도면 위치도 보기",key=f"jump_{root.name}_{item['code']}_{item['label']}",
                               on_click=choose_drawing,args=("drawing_select_"+root.name,item["code"]))
-                    preview(root/item["path"],490,"부품 PDF",uniform=True)
+                    with st.container(horizontal_alignment="center"):
+                        preview(root/item["path"],490,"부품 PDF",uniform=True,width=200)
                     st.caption(item["size"]+" mm"+(f" · 비교 시 {item['rotation']}° 회전" if item["rotation"] else ""))
                     if item["evidence"]:
                         file=root/item["evidence"]
@@ -231,10 +259,10 @@ def common_parts(root, summary):
         st.divider()
     else:
         st.info("서로 다른 도면에서 치수와 대표 형상이 함께 일치하는 후보가 없습니다.")
-    with st.expander(f"집계에서 제외된 후보 {len(summary['excluded'])}건"):
-        if summary["excluded"]:
-            st.dataframe([{"도면번호":i["code"],"부품":i["label"],"치수":i.get("size","미확인"),
-                           "수량":str(i["qty"]),"사유":i["reason"]} for i in summary["excluded"]],
+    with st.expander(f"개별 부품 {len(singles)}건 · 부품 집계 PDF 수록"):
+        if singles:
+            st.dataframe([{"PDF 번호":ref,"도면번호":i["code"],"부품":i["label"],"치수":i.get("size","미확인"),
+                           "수량":str(i["qty"]),"사유":i["reason"]} for ref,i in singles],
                          hide_index=True,width="stretch")
 
 
@@ -243,30 +271,39 @@ def results(root, pages=None):
     docs = data["docs"]
     evidence = root / "dimensions.json"
     dimensions = {(r[0], r[1]): r for r in json.loads(evidence.read_text(encoding="utf8"))} if evidence.exists() else {}
-    heading, book, excel, archive = st.columns([3, 1, 1, 1],vertical_alignment="center")
+    heading, comparison, excel = st.columns([4, 1.3, 1],vertical_alignment="center")
     heading.title("분석 결과")
-    for col, path, label in [(book, root / "BOM_review.pdf", "통합 PDF"), (excel, root / "BOM_통합분석.xlsx", "Excel 저장"),
-                             (archive, root.with_suffix(".zip"), "전체 ZIP 저장")]:
+    for col, path, label in [(comparison, root / "reports" / "BOM_common.pdf", "부품 집계 PDF"),
+                             (excel, root / "BOM_통합분석.xlsx", "Excel 저장")]:
         if path.is_file():
-            col.download_button(label, path.read_bytes, file_name=path.name, width="stretch", on_click="ignore")
+            col.download_button(label, path.read_bytes, file_name=path.name, width="stretch",
+                                mime="application/pdf" if path.suffix==".pdf" else None, on_click="ignore")
     st.caption(f"도면 {len(docs)}개　·　부품 후보 {len(data['rows'])}종　·　기재 치수 발췌 {len(dimensions)}종")
-    with st.expander("결과 확인 시 참고사항"):
-        st.caption("화면은 미리보기입니다. 세부 선과 글자는 PDF를 열어 확대하세요. 발췌 PDF에 원본 페이지의 표시 범위 밖 정보가 포함될 수 있습니다.")
-        st.caption("수량은 형상 검출 결과입니다. 구멍이나 홈도 포함될 수 있으므로 실제 부품 수량은 위치도와 대조하세요.")
-        st.caption("가로와 세로는 도면 방향 기준입니다. 축척 환산값은 별도 참고치입니다.")
     config = root / "drawing_config.json"
     if config.exists():
         unknown = [d["code"] for d in json.loads(config.read_text(encoding="utf-8"))["drawings"] if not d["scale"]]
         if unknown:
             st.warning("축척 미확인으로 치수 환산과 측면 검출 생략 · " + ", ".join(unknown))
     summary_file=root/"part_groups.json"
-    summary=json.loads(summary_file.read_text(encoding="utf8")) if summary_file.exists() and len(docs)>1 else None
+    summary=json.loads(summary_file.read_text(encoding="utf8")) if summary_file.exists() else None
     membership={}
     if summary:
         for g in summary["groups"]:
             for n,v in enumerate(g["variants"],1):
                 for i in v["items"]:
                     membership[i["code"],i["label"]]=f"공통 {g['id']}-{n} · 가공별 소계 {v['total']}개 · 형상 합계 {g['total']}개"
+        for ref,item in individual_parts(summary["groups"],summary["excluded"]):
+            membership[item["code"],item["label"]]=f"개별 {ref}"
+    if len(docs)>1:
+        with st.expander(f"도면별 부품 PDF 다운로드 · {len(docs)}개"):
+            st.caption("원본 도면과 위치도 뒤에 부품별 추출 PDF를 한 장씩 붙였습니다. CAD로 가져올 때는 기재 치수와 축척을 확인하세요.")
+            for doc in docs:
+                code,name=doc[:2]
+                path=root/"reports"/f"{code}.pdf"
+                if path.is_file():
+                    st.download_button(f"{code} · {name}",path.read_bytes,file_name=path.name,
+                                       mime="application/pdf",key=f"list_{root.name}_{code}",
+                                       on_click="ignore",width="stretch")
     doc=drawing_navigation(root,docs,bool(summary))
     if doc is None:
         common_parts(root,summary)

@@ -1,4 +1,4 @@
-﻿"""Manage a local analysis process without blocking on stdout."""
+"""Manage a local analysis process without blocking on stdout."""
 import json
 import os
 import subprocess
@@ -24,7 +24,7 @@ def launch(pdf, started):
             env=dict(os.environ, BOM_PROGRESS="1", PYTHONIOENCODING="utf-8"),
         )
     return dict(process=proc, log=log, started=started, last=time.monotonic(),
-                event=(5, "분석기 시작", ""), offset=0, archive=None, error="")
+                event=(5, "분석기 시작", ""), offset=0, root=None, error="")
 
 
 def poll(job):
@@ -41,14 +41,18 @@ def poll(job):
                 job["event"] = json.loads(line.split(" ", 1)[1])
                 job["last"] = time.monotonic()
             elif line.startswith("OUTPUT:"):
-                job["archive"] = Path(line.partition(":")[2].strip())
+                job["root"] = Path(line.partition(":")[2].strip())
             elif line and not line.startswith("subprocess.CalledProcessError"):
                 job["error"] = line
     if code is None:
         return None
     if code:
         raise ValueError(job["error"] or f"분석기 종료 코드 {code}")
-    archive = job["archive"]
-    if not archive or not archive.is_file() or not (archive.with_suffix("") / "bom_data.json").is_file():
+    root = job["root"]
+    required = ("bom_data.json", "reports/BOM_common.pdf", "BOM_통합분석.xlsx")
+    if not root or not all((root / name).is_file() for name in required):
         raise ValueError("분석 결과 파일을 찾지 못했습니다.")
-    return archive.with_suffix("")
+    docs = json.loads((root / "bom_data.json").read_text(encoding="utf8"))["docs"]
+    if any(not (root / "reports" / f"{doc[0]}.pdf").is_file() for doc in docs):
+        raise ValueError("도면별 PDF가 누락되었습니다.")
+    return root

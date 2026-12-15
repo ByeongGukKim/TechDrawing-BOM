@@ -1,7 +1,6 @@
-"""Plain two-sheet workbook and complete PDF/ZIP export."""
+"""Plain two-sheet workbook and vector PDF export."""
 import collections
 import json
-import zipfile
 from pathlib import Path
 from unicodedata import east_asian_width
 
@@ -59,28 +58,20 @@ def export(root,experimental=False,pdf=None):
  if pdf:
   from dimensions import measure
   from part_groups import save_groups
-  from review_book import review_book, common_book
   profiles={}
   j['dimensions']=measure(root,pdf,j,profiles)
   report(88,'도면 간 치수와 형상 비교')
   save_groups(root,j,profiles)
-  report(89,'공통 부품 및 통합 PDF 작성')
-  common_book(root,j['groups'])
-  review_book(root,j)
  elif (root/'part_groups.json').exists():
   j.update(json.loads((root/'part_groups.json').read_text(encoding='utf8')))
- report(90,'Excel 작성')
+ from review_book import review_book, common_book
+ report(89,'도면번호별 PDF 작성')
+ review_book(root,j)
+ report(94,'공통 및 개별 부품 집계 PDF 작성')
+ common_book(root,j.get('groups',[]),j.get('excluded',[]))
+ report(97,'Excel 작성')
  count=collections.Counter((x[0],x[1]) for x in j['placements'])
  assert all(count[r[0],r[2]]==r[10] and (not isinstance(r[5],int) or r[5]==r[10]) and (root/r[7]).is_file() for r in j['rows'])
  assert all((root/r[7]).is_file() for r in j['docs']) and all((root/r[3]).is_file() for r in j['details'])
  write_workbook(root/'BOM_통합분석.xlsx', j)
- out=root.with_suffix('.zip')
- with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=4) as z:
-  files=sorted(p for p in root.rglob('*') if p.is_file())
-  for done,p in enumerate(files):
-   if done%max(1,len(files)//50)==0:
-    report(91+5*done/len(files),'ZIP 압축',f'파일 {done}/{len(files)} 완료')
-   z.write(p,p.relative_to(root))
- report(96,'ZIP 무결성 검사')
- with zipfile.ZipFile(out) as z:assert z.testzip() is None
- return out
+ return root
