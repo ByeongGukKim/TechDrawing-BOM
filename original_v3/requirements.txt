@@ -1,0 +1,5 @@
+pymupdf
+opencv-python
+numpy
+pillow
+# artifact_tool: original ChatGPT environment dependency for XLSX export

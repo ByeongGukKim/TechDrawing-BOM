@@ -1,0 +1,37 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Drawing data
+input/
+output/
+
+# Confidential files
+*.pdf
+*.dwg
+*.dxf
+*.xlsx
+*.xls
+*.zip
+
+# Analysis data
+original_v3/regression_report.csv
+original_v3/roi_audit_example.json
+*.log
+
+# Environment
+.env
+.env.*
+.streamlit/secrets.toml
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
