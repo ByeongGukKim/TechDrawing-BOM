@@ -196,18 +196,4 @@ def make_groups(data,profiles):
 def save_groups(root,data,profiles):
     summary=make_groups(data,profiles)
     (root/'part_groups.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding='utf8')
-    data['groups']=summary['groups']
-    data['totals'],data['sources'],data['separate']=[],[],[]
-    for g in summary['groups']:
-        quality='환산 포함' if g['estimated'] else '기재 치수'
-        data['totals'].append([g['id'],g['size'],quality,g['drawings'],g['total'],len(g['variants'])])
-        for index,variant in enumerate(g['variants'],1):
-            ref=f"{g['id']}-{index}"
-            for i in variant['items']:
-                data['sources'].append([g['id'],ref,variant['note'],i['code'],i['name'],i['label'],
-                                        i['size'],i['qty'],i['rotation'],i['path']])
-    data['separate']=[[i['code'],i['label'],i.get('size',''),i['qty'],i['reason'],i['path']]
-                      for i in summary['excluded']]
-    data['variants']=[[g['id'],f"{g['id']}-{n}",g['size'],v['note'],v['total'],
-                       ' + '.join(f"{i['code']} {i['label']} ({i['qty']})" for i in v['items'])]
-                      for g in summary['groups'] for n,v in enumerate(g['variants'],1)]
+    data.update(summary)
