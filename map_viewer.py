@@ -14,27 +14,29 @@ _HTML = """
     <small>더블클릭으로 확대 · 드래그로 이동 · <span class="wheel">Ctrl + 휠</span>로 배율 조절</small>
     <button class="full">전체 화면</button>
   </div>
-  <div class="viewport" tabindex="0" aria-label="부품 위치도. 더하기와 빼기로 확대 및 축소, 방향키로 이동, 0으로 전체 맞춤">
+  <div class="viewport" tabindex="0" title="더블클릭으로 확대 · 드래그로 이동 · Ctrl + 휠로 배율 조절" aria-label="부품 위치도. 더하기와 빼기로 확대 및 축소, 방향키로 이동, 0으로 전체 맞춤">
     <div class="drawing" role="img" aria-label="부품 위치도"></div>
   </div>
 </section>
 """
 
 _CSS = """
-.viewer {border:1px solid var(--st-border-color,#ccc); border-radius:10px;
-         overflow:hidden; background:var(--st-background-color,#fff); color:var(--st-text-color,#253248)}
-.tools {display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:8px}
-button {background:transparent; color:inherit; font:inherit; font-size:14px;
-        border:1px solid var(--st-border-color,#bbb); border-radius:6px;
-        min-width:34px; height:34px; padding:0 10px; cursor:pointer}
+.viewer {overflow:hidden; container-type:inline-size; background:white; color:#132440; font-family:'Segoe UI','Malgun Gothic',sans-serif}
+.tools {display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:5px;
+        min-height:55px; margin-bottom:9px; padding-right:112px; border-bottom:1px solid #e3eaf3}
+button {background:transparent; color:inherit; font:inherit; font-size:13px; font-weight:600;
+        border:0; border-radius:6px; min-width:30px; height:32px; padding:0 8px; cursor:pointer}
 button:disabled {opacity:.4;cursor:default}
-button:hover:not(:disabled) {background:var(--st-secondary-background-color,#edf3ff)}
+button:hover:not(:disabled) {background:#edf3ff;color:#225ae4}
 .minus,.plus {font-size:20px}
-output {width:58px; text-align:center; font-size:14px; font-variant-numeric:tabular-nums}
-small {margin-left:8px; opacity:.76; font-size:13px}
-.full {margin-left:auto}
+output {width:54px; text-align:center; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums}
+small {display:none; font-size:13px; color:#586b84}
+.viewer:fullscreen .tools {padding:0 12px}
+.viewer:fullscreen small {display:inline; margin-right:auto}
+@container (max-width:719.98px) {.tools {padding-right:0;justify-content:center;min-height:41px}}
+@container (max-width:720px) {.viewer:fullscreen small {display:none}}
 .viewport {position:relative; background:white; overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-user-drag:none; width:100%;
-           aspect-ratio:3; min-height:230px; max-height:65vh; cursor:zoom-in; touch-action:pan-y}
+           aspect-ratio:3; min-height:180px; max-height:clamp(270px,28vh,420px); cursor:zoom-in; touch-action:pan-y}
 .viewport:focus-visible {outline:2px solid #2874cf;outline-offset:-2px}
 .viewport.zoomed {cursor:grab;touch-action:none}
 .viewport.drag {cursor:grabbing}
@@ -42,7 +44,7 @@ small {margin-left:8px; opacity:.76; font-size:13px}
           background-repeat:no-repeat; background-size:100% 100%}
 .viewer:fullscreen {display:flex; flex-direction:column; border:0; border-radius:0}
 .viewer:fullscreen .viewport {flex:1; max-height:none; min-height:0; aspect-ratio:auto!important}
-@media(max-width:720px) {small {display:none}}
+
 """
 
 _JS = """
