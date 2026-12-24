@@ -104,20 +104,19 @@ def _depth(cand, hole_notes):
     return max(d for d, c in depths.items() if c == top)
 
 
-def _explained(cand, parts, depth_axis, tol):
-    """A hole or round part of the model already makes this circle."""
-    for p in parts:
-        for h in p.get("holes", []):
-            if model3d.AXES[h["axis"]] != depth_axis:
-                continue
-            if all(abs(h["center"][a] - v) <= tol for a, v in cand["at"].items()) and \
-                    abs(h["diameter"] - cand["diameter"]) <= max(1.0, 0.25 * cand["diameter"]):
-                return True
-        if p["shape"] == "cylinder" and model3d.AXES[p["axis"]] == depth_axis:
-            lo, hi = model3d.box_of(p)
-            c = (lo + hi) / 2
-            if all(abs(c[a] - v) <= tol for a, v in cand["at"].items()):
-                return True
+def _explained(cand, part, depth_axis, tol):
+    """The part the circle lies on already has this hole, or is itself round about this axis there."""
+    for h in part.get("holes", []):
+        if model3d.AXES[h["axis"]] != depth_axis:
+            continue
+        if all(abs(h["center"][a] - v) <= tol for a, v in cand["at"].items()) and \
+                abs(h["diameter"] - cand["diameter"]) <= max(1.0, 0.25 * cand["diameter"]):
+            return True
+    if part["shape"] == "cylinder" and model3d.AXES[part["axis"]] == depth_axis:
+        lo, hi = model3d.box_of(part)
+        c = (lo + hi) / 2
+        if all(abs(c[a] - v) <= tol for a, v in cand["at"].items()):
+            return True
     return False
 
 
@@ -127,8 +126,8 @@ def add(answer, description, pages, report, settings):
     parts = [model3d.normalize(p) for p in answer["parts"]]
     shapes = []
     for p in parts:
-        try:
-            shapes.append(model3d.solid(p))
+        try:  # without holes: a ray through a hole already cut would reach the part behind it
+            shapes.append(model3d.solid(dict(p, holes=[])))
         except Exception:  # noqa: BLE001 - a part that cannot be built takes no holes
             shapes.append(None)
     boxes = {v["id"]: v for v in description["views"]}
@@ -154,13 +153,6 @@ def add(answer, description, pages, report, settings):
         (da, ds) = model3d.VIEWS[cand["direction"]][2]
         # A placement is good to about a point on paper: that many millimetres at that scale.
         tol = max(3.0, 1.5 / cand["scale"])
-        if _explained(cand, out["parts"], da, tol):
-            continue
-        same = _same_hole(cand, added, da, tol)
-        if same is not None:
-            if cand["role"] == "detail":
-                same["diameter"] = cand["diameter"]
-            continue
         start = [0.0, 0.0, 0.0]
         for a, v in cand["at"].items():
             start[a] = v
@@ -183,6 +175,14 @@ def add(answer, description, pages, report, settings):
         if best is None:
             continue
         i, ts = best
+        # Already there, on this part (a hole at the same place on another part is another hole).
+        if _explained(cand, out["parts"][i], da, tol):
+            continue
+        same = _same_hole(cand, [(pid, h) for pid, h in added if pid == out["parts"][i]["id"]], da, tol)
+        if same is not None:
+            if cand["role"] == "detail":
+                same["diameter"] = cand["diameter"]
+            continue
         # The whole hole must lie in that part's material: a circle that breaks its edge is on another part
         # (or the model is off here), and drilling it would cut the wrong piece.
         r = cand["diameter"] / 2

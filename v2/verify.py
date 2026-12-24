@@ -96,6 +96,27 @@ def _lookup(dist, points, origin):
     return out
 
 
+def _shift_counts(idx, mask, ax, ay):
+    """For every integer shift (ax[i], ay[j]): how many of the pixel positions `idx` (x, y), moved by the
+    shift, fall on a True pixel of `mask` (positions off the mask count as False). One FFT correlation."""
+    out = np.zeros((len(ax), len(ay)), np.int64)
+    if not len(idx):
+        return out
+    h, w = mask.shape
+    pad = int(max(np.abs(ax).max(), np.abs(ay).max())) + 1
+    x, y = idx[:, 0] + pad, idx[:, 1] + pad
+    ok = (x >= 0) & (x < w + 2 * pad) & (y >= 0) & (y < h + 2 * pad)  # others never reach the mask
+    hist = np.zeros((h + 2 * pad, w + 2 * pad))
+    np.add.at(hist, (y[ok], x[ok]), 1.0)
+    target = np.zeros_like(hist)
+    target[pad:pad + h, pad:pad + w] = mask
+    size = (hist.shape[0] + pad, hist.shape[1] + pad)  # room so the circular correlation never wraps
+    corr = np.fft.irfft2(np.conj(np.fft.rfft2(hist, size)) * np.fft.rfft2(target, size), size)
+    # corr[b, a] = sum over pixels c of hist[c] * target[c + (a, b)]
+    counts = np.rint(corr[np.ix_(np.asarray(ay) % size[0], np.asarray(ax) % size[1])]).astype(np.int64)
+    return counts.T
+
+
 def _near_groups(points, touches):
     """Mask of drawn points whose connected line group has at least one point touching the model."""
     lo = points.min(axis=0) - 4
@@ -212,7 +233,7 @@ def _silhouette(drawn_pts, model_pts, shape, origin, k, tol):
     return out
 
 
-def check_view(view, box, page, parts, settings, shapes=None):
+def check_view(view, box, page, parts, settings, shapes=None, projections=None):
     """Scores and the best placement of the model in one drawing view.
 
     A detail shows only a piece of the model, around the model point `center`: only model lines that land
@@ -223,7 +244,15 @@ def check_view(view, box, page, parts, settings, shapes=None):
     cut = view["cut_position"] if view["role"] == "section" or (detail and view.get("sectioned")) else None
     k = view["scale"] * PT_PER_MM
     turn = int(view.get("turn", 0)) % 360
-    lines = [(pid, _turn(line, turn), vis) for pid, line, vis in model3d.view_lines(parts, direction, cut, shapes)]
+    # Views that look the same way at the same cut share one hidden-line removal (`projections` cache).
+    key = (direction, None if cut is None else float(cut))
+    if projections is None or key not in projections:
+        projected = model3d.view_lines(parts, direction, cut, shapes)
+        if projections is not None:
+            projections[key] = projected
+    else:
+        projected = projections[key]
+    lines = [(pid, _turn(line, turn), vis) for pid, line, vis in projected]
     result = {"id": view["id"], "direction": direction, "role": view["role"], "scale": view["scale"], "turn": turn}
     if not lines:
         return dict(result, explained=0.0, supported=0.0, parts={}, problems=["이 뷰에 투영되는 부품이 없습니다."])
@@ -287,20 +316,35 @@ def check_view(view, box, page, parts, settings, shapes=None):
         return out
 
     def search_grid(xs, ys, drawn_set):
+        """Best shift on the grid xs × ys (each an evenly spaced run sharing one fraction of a point).
+
+        Counted for every shift at once: how many model points land on a drawn line (and, in a detail,
+        inside what it shows), and how many drawn points land on the model. Same counts, same rounding
+        and same choice (first best in xs-then-ys order) as trying the shifts one by one."""
+        ax, ay = np.round(xs - xs[0]).astype(int), np.round(ys - ys[0]).astype(int)
+        model_idx = np.round(base[visible] + np.array([xs[0], ys[0]]) - origin).astype(int)
+        drawn_idx = np.round(drawn_set - np.array([xs[0], ys[0]]) - origin).astype(int)
+        on_drawn = dist_every <= tol
+        if detail:
+            shown = region.copy()
+            if edge is not None:
+                shown |= edge <= tol + 2
+            n_model = _shift_counts(model_idx, shown, ax, ay)
+            n_hit = _shift_counts(model_idx, shown & on_drawn, ax, ay)
+        else:
+            n_model = np.full((len(ax), len(ay)), len(model_idx))
+            n_hit = _shift_counts(model_idx, on_drawn, ax, ay)
+        n_explained = _shift_counts(drawn_idx, dist_model <= tol, -ax, -ay)
         best = None
-        for dx in xs:
-            for dy in ys:
-                shift = np.array([dx, dy])
-                pts = base[visible] + shift
-                if detail:
-                    pts = pts[shown_in(pts)]
-                if len(pts) < 10:
+        for i, dx in enumerate(xs):
+            for j, dy in enumerate(ys):
+                if n_model[i, j] < 10:
                     continue
-                supported = np.mean(_lookup(dist_every, pts, origin) <= tol)
-                explained = np.mean(_lookup(dist_model, drawn_set - shift, origin) <= tol)
+                supported = np.float64(n_hit[i, j]) / n_model[i, j]
+                explained = np.float64(n_explained[i, j]) / len(drawn_set)
                 score = 2 * supported * explained / max(supported + explained, 1e-9)
                 if best is None or score > best[0]:
-                    best = (score, supported, explained, shift)
+                    best = (score, supported, explained, np.array([dx, dy]))
         return best
 
     # Coarse: the view box may be larger than the model (a neighbouring detail drawn close by).
@@ -496,6 +540,7 @@ def run(answer, description, pages, settings):
             shapes.append(None)
     good = [(p, s) for p, s in zip(parts, shapes) if s is not None]
     boxes = {v["id"]: v for v in description["views"]}
+    projections = {}
     for v in answer["views"]:
         direction_ok = v["role"] in PROJECTIONS or (v["role"] in ("section", "detail") and v["direction"] in PROJECTIONS)
         if v["role"] == "detail" and len(v.get("center") or []) != 3:
@@ -505,7 +550,7 @@ def run(answer, description, pages, settings):
         view = dict(v, direction=v["role"] if v["role"] in PROJECTIONS else v["direction"])
         info = boxes[v["id"]]
         report["views"].append(check_view(view, info["box"], pages[info["page"] - 1], [p for p, _ in good], settings,
-                                          [s for _, s in good]))
+                                          [s for _, s in good], projections))
     report["clashes"] = model3d.clashes([p for p, _ in good], [s for _, s in good], gate["clash_mm3"])
     report["groups"] = model3d.loose([p for p, _ in good], gate["touch_mm"])
     report["parts"] = part_check(report, [p for p, _ in good], gate)

@@ -27,15 +27,15 @@ def _bezier(p0, p1, p2, p3, n=8):
     return [tuple(a) + tuple(b) for a, b in zip(pts[:-1], pts[1:])]
 
 
-def _off_circle(p):
-    """True when points do not lie on one circle."""
+def _off_circle(p, tol=0.6, rel=0.03):
+    """True when points do not lie on one circle (within max(tol, rel * radius))."""
     if len(p) < 6:
         return False
     a = np.column_stack([2 * p, np.ones(len(p))])
     sol, *_ = np.linalg.lstsq(a, (p ** 2).sum(axis=1), rcond=None)
     r = np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 1e-9))
     err = np.abs(np.hypot(p[:, 0] - sol[0], p[:, 1] - sol[1]) - r)
-    return bool(err.max() > max(0.6, 0.03 * r))
+    return bool(err.max() > max(tol, rel * r))
 
 
 def segments(page):
@@ -108,17 +108,59 @@ def circles(page):
     return np.array(rows, float).reshape(-1, 6)
 
 
-def _mark_freehand_chains(seg, short=30.0):
-    """Break lines exported as many short straight pieces: chains of mostly oblique pieces off any circle."""
+def _mark_freehand_chains(seg, short=30.0, long=80.0):
+    """Break lines exported as many straight pieces: chains of mostly oblique pieces off any circle.
+
+    Detail boundaries are often drawn with long strokes (up to `long` pt). Such a stroke joins the
+    chain only when, at both ends, the strokes of the same weight it meets are oblique or turn from it
+    by less than 35 degrees; a slanted CAD edge (a chamfer, a sloped wall) meets an upright or level
+    edge at a corner, and a real edge between two bends of a boundary meets them at a sharp turn."""
     if not len(seg):
         return
     length = np.hypot(seg[:, 2] - seg[:, 0], seg[:, 3] - seg[:, 1])
     angle = np.degrees(np.arctan2(np.abs(seg[:, 3] - seg[:, 1]), np.abs(seg[:, 2] - seg[:, 0])))
     oblique = (angle > 0.5) & (angle < 89.5)  # CAD edges are exactly square; a curve's pieces are not
-    cand = np.flatnonzero((seg[:, 5] == 0) & (seg[:, 6] == 0) & (length > 0.05) & (length < short))
+    plain = (seg[:, 5] == 0) & (seg[:, 6] == 0) & (length > 0.05)
+
+    def key(x, y):
+        return round(x * 2), round(y * 2)
+
+    near = defaultdict(list)
+    for i in np.flatnonzero(plain & (length < long)):
+        for x, y in ((seg[i, 0], seg[i, 1]), (seg[i, 2], seg[i, 3])):
+            near[key(x, y)].append(i)
+
+    def smooth(i, j):  # the two strokes turn by less than 35 degrees where they meet
+        d, e = seg[i, 2:4] - seg[i, 0:2], seg[j, 2:4] - seg[j, 0:2]
+        return abs(d @ e) / (length[i] * length[j]) > np.cos(np.radians(35))
+
+    def runs_on(x, y, i):
+        others = [j for j in near[key(x, y)] if j != i and abs(seg[j, 4] - seg[i, 4]) < 0.01]
+        if oblique[i]:
+            return bool(others) and all(oblique[j] or smooth(i, j) for j in others)
+        return any(oblique[j] for j in others) and all(smooth(i, j) for j in others)
+
+    stroke = plain & (length >= short) & (length < long)
+    for i in np.flatnonzero(stroke):
+        stroke[i] = runs_on(seg[i, 0], seg[i, 1], i) and runs_on(seg[i, 2], seg[i, 3], i)
+    cand = np.flatnonzero(plain & ((length < short) | stroke))
     if not len(cand):
         return
-    link = {i: i for i in cand}
+    ends = defaultdict(list)
+    for i in cand:
+        for x, y in ((seg[i, 0], seg[i, 1]), (seg[i, 2], seg[i, 3])):
+            ends[key(x, y)].append(i)
+
+    def bent(x, y, i):  # an oblique piece of the same weight meets this end
+        return any(oblique[j] and abs(seg[j, 4] - seg[i, 4]) < 0.01 for j in ends[key(x, y)] if j != i)
+
+    # The chain is the curve's own pieces: its oblique pieces, and an upright piece only where it sits
+    # between two bends (where the curve turns vertical or flat). Straight edges that meet it stay out,
+    # so in a small detail the boundary is not lumped together with the part it surrounds.
+    member = {i for i in cand if oblique[i] or stroke[i]
+              or (length[i] < 4 and (bent(seg[i, 0], seg[i, 1], i) or bent(seg[i, 2], seg[i, 3], i)))
+              or (bent(seg[i, 0], seg[i, 1], i) and bent(seg[i, 2], seg[i, 3], i))}
+    link = {i: i for i in member}
 
     def root(i):
         while link[i] != i:
@@ -126,32 +168,53 @@ def _mark_freehand_chains(seg, short=30.0):
             i = link[i]
         return i
 
-    ends = defaultdict(list)
-    for i in cand:
-        for x, y in ((seg[i, 0], seg[i, 1]), (seg[i, 2], seg[i, 3])):
-            ends[(round(x * 2), round(y * 2))].append(i)
-    for members in ends.values():
-        for j in members[1:]:
-            link[root(j)] = root(members[0])
+    for at in ends.values():  # one line weight per chain, so hatching never joins an edge to a break line
+        at = [i for i in at if i in member]
+        for j in at[1:]:
+            same = [k for k in at if abs(seg[k, 4] - seg[j, 4]) < 0.01]
+            if same[0] != j:
+                link[root(j)] = root(same[0])
     groups = defaultdict(list)
-    for i in cand:
+    for i in member:
         groups[root(i)].append(i)
     for members in groups.values():
-        if len(members) < 6:
-            continue
         m = np.array(members)
+        if len(members) < 6:
+            if len(members) >= 2 and _short_break(seg, m, length, oblique, ends, smooth):
+                seg[m, 7] = 1.0
+            continue
         if length[m][oblique[m]].sum() < 0.6 * length[m].sum():
             continue
-        pts = np.vstack([seg[m, 0:2], seg[m, 2:4]])
-        if _off_circle(pts):
-            # Straight edges that meet the break line stay; only its own bends are marked. An upright
-            # piece between two bends (where the curve turns vertical or flat) is part of the curve.
-            def bent(x, y, i):
-                return any(oblique[j] for j in ends[(round(x * 2), round(y * 2))] if j != i)
+        # A circle or arc exported as straight pieces has its vertices exactly on the circle; a break
+        # line that bows like an arc is drawn by hand and strays from it.
+        if _off_circle(np.vstack([seg[m, 0:2], seg[m, 2:4]]), 0.1, 0.002):
+            seg[m, 7] = 1.0
 
-            for i in m:
-                if oblique[i] or length[i] < 4 or (bent(seg[i, 0], seg[i, 1], i) and bent(seg[i, 2], seg[i, 3], i)):
-                    seg[i, 7] = 1.0
+
+def _short_break(seg, m, length, oblique, ends, smooth):
+    """A break line of only a few strokes: every stroke oblique, joined end to end with gentle turns
+    that bend it (one straight slanted edge split in pieces is not a break line),
+    meeting no other oblique stroke, and (with three or more strokes) not on one circle. Its ends may
+    stop on the upright or level edges it cuts off."""
+    if not oblique[m].all() or length[m].min() < 2:
+        return False
+    d = seg[m, 2:4] - seg[m, 0:2]
+    d = d / length[m][:, None]
+    if np.abs(d @ d.T).min() > np.cos(np.radians(5)):  # one straight slanted edge split in pieces
+        return False
+    inside = set(int(i) for i in m)
+    for i in m:
+        for x, y in ((seg[i, 0], seg[i, 1]), (seg[i, 2], seg[i, 3])):
+            for j in ends[(round(x * 2), round(y * 2))]:
+                if j != i and abs(seg[j, 4] - seg[i, 4]) < 0.01 and (oblique[j] if j not in inside else not smooth(i, j)):
+                    return False
+    pts = np.unique(np.round(np.vstack([seg[m, 0:2], seg[m, 2:4]]), 3), axis=0)
+    if len(m) >= 3:
+        a = np.column_stack([2 * pts, np.ones(len(pts))])
+        sol, *_ = np.linalg.lstsq(a, (pts ** 2).sum(axis=1), rcond=None)
+        r = np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 1e-9))
+        return bool(np.abs(np.hypot(pts[:, 0] - sol[0], pts[:, 1] - sol[1]) - r).max() > max(0.1, 0.002 * r))
+    return True
 
 
 def texts(page):
