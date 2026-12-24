@@ -18,15 +18,23 @@ PT_PER_MM = 72 / 25.4
 PROJECTIONS = set(model3d.VIEWS)
 
 
+def _spread(a, b, step):
+    """Points every `step` along each piece a→b (the start included, the end not): for every piece
+    max(1, int(length / step)) points at fractions i / n. Also returns the count per piece."""
+    d = b - a
+    n = np.maximum(1, (np.hypot(d[:, 0], d[:, 1]) / step).astype(int))
+    piece = np.repeat(np.arange(len(n)), n)
+    i = np.arange(n.sum()) - np.repeat(np.cumsum(n) - n, n)
+    t = (i * (1.0 / n[piece]))[:, None]  # the values np.linspace(0, 1, n, endpoint=False) gives
+    return a[piece] + d[piece] * t, n
+
+
 def _sample(points, step=1.0):
     p = np.asarray(points, float)
-    out = []
-    for a, b in zip(p[:-1], p[1:]):
-        n = max(1, int(np.hypot(*(b - a)) / step))
-        t = np.linspace(0, 1, n, endpoint=False)[:, None]
-        out.append(a + (b - a) * t)
-    out.append(p[-1:])
-    return np.vstack(out)
+    if len(p) < 2:
+        return p[-1:]
+    pts, _ = _spread(p[:-1], p[1:], step)
+    return np.vstack([pts, p[-1:]])
 
 
 def _turn(line, turn):
@@ -73,9 +81,18 @@ def _region(border, shape, origin, grow):
 
 
 def _points(seg, step=1.0):
+    """Every piece sampled as _sample does it: its spread points, then its end point."""
     if not len(seg):
         return np.zeros((0, 2))
-    return np.vstack([_sample([(s[0], s[1]), (s[2], s[3])], step) for s in seg])
+    a, b = np.asarray(seg[:, 0:2], float), np.asarray(seg[:, 2:4], float)
+    pts, n = _spread(a, b, step)
+    out = np.empty((len(pts) + len(seg), 2))
+    ends = np.cumsum(n + 1) - 1  # each piece's end goes right after its own points
+    keep = np.ones(len(out), bool)
+    keep[ends] = False
+    out[keep] = pts
+    out[ends] = b
+    return out
 
 
 def _distance(points, shape, origin):
