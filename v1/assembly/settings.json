@@ -1,0 +1,26 @@
+{
+  "projection": "third",
+  "min_feature_mm": 8.5,
+  "coordinate_tolerance_mm": 0.35,
+  "view_tolerance_mm": 0.6,
+  "hidden_gray_range": [0.4, 0.85],
+  "hidden_gap_pt": 9,
+  "max_side_depth_ratio": 0.6,
+  "same_part_mm": 0.5,
+  "coarse_step_mm": 0.3,
+  "zero_width": {
+    "outline_layers": ["DEF_FEATURE*", "DEF_CHAMFER_FEAT*", "DEF_CUT_FEAT*", "DEF_CURVE*", "OUTLINE*", "VISIBLE*", "외형*"],
+    "annotation_layers": ["DEF_DIM*", "DEF_DETAIL_ITEM*", "DIM*", "TEXT*", "HATCH*", "치수*"]
+  },
+  "coverage": {
+    "tolerance_mm": 0.8,
+    "thickness_mm": 1.6,
+    "area_mm2": 10
+  },
+  "gate": {
+    "outer": 95,
+    "stroke": 60,
+    "placements": 80,
+    "depth": 85
+  }
+}

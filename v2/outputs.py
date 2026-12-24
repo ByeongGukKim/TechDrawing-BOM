@@ -1,0 +1,166 @@
+"""3D viewer page, BOM workbook and the grouping of identical parts."""
+
+import json
+from html import escape
+from io import BytesIO
+from pathlib import Path
+
+import model3d
+import numpy as np
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+
+COLORS = ["2f6fde", "e0703a", "2a9d6f", "c94f7c", "7a5cd1", "c9a227", "3aa6c9", "8a8f3a", "d1495b", "5c7a99"]
+KIND_KO = {"plate": "판재", "block": "블록", "pipe": "파이프", "bar": "환봉/각재", "purchased": "구매품", "other": "기타"}
+ROOT = Path(__file__).parent
+
+
+def spec(part):
+    """A readable size: plate t×W×L, pipe OD/ID × L, block W×D×H."""
+    s = sorted(abs(v) for v in part["size"])
+    fmt = lambda v: f"{v:.1f}".rstrip("0").rstrip(".")
+    if part["shape"] == "cylinder":
+        k = model3d.AXES[part["axis"]]
+        length = part["size"][k]
+        od = max(part["size"][i] for i in range(3) if i != k)
+        inner = f"/Ø{fmt(part['inner_diameter'])}" if part["inner_diameter"] > 0 else ""
+        return f"Ø{fmt(od)}{inner} × {fmt(length)}"
+    if part["shape"] == "prism":
+        length = abs(part["size"][model3d.AXES[part["axis"]]])
+        sides = _sides(part["profile"])
+        if len(sides) == 4:  # a sloped plate: short sides are its thickness, unless the extrusion is thinner
+            dims = sorted([min(sides), max(sides), length])
+            return f"{fmt(dims[0])}T × {fmt(dims[1])} × {fmt(dims[2])}"
+        return f"{len(sides)}각 " + " × ".join(fmt(v) for v in sides) + f" / {fmt(length)}T"
+    if part["kind"] == "plate":
+        return f"{fmt(s[0])}T × {fmt(s[1])} × {fmt(s[2])}"
+    return " × ".join(fmt(v) for v in part["size"])
+
+
+def _sides(profile):
+    p = np.asarray(profile, float)
+    return [float(v) for v in np.round(np.linalg.norm(np.roll(p, -1, axis=0) - p, axis=1), 1)]
+
+
+def machining(part):
+    """Holes of a part in short: 'M8 탭 ×16, Ø11 깊이 6.5 ×16, Ø30 관통 ×1'."""
+    lo, hi = model3d.box_of(part)
+    counts = {}
+    for h in part.get("holes", []):
+        k = model3d.AXES[h["axis"]]
+        through = not h.get("depth") or h["depth"] >= (hi[k] - lo[k]) - 0.05
+        name = (h.get("tap") and f"{h['tap']} 탭") or f"Ø{h['diameter']:g}"
+        name += "" if through else f" 깊이 {h['depth']:g}"
+        counts[name] = counts.get(name, 0) + 1
+    return ", ".join(f"{n} ×{c}" for n, c in sorted(counts.items()))
+
+
+def signature(part):
+    """Parts with the same shape, size and openings are one item; position and turn do not matter."""
+    holes = sorted((round(h["diameter"], 1), h.get("tap", ""), round(h.get("depth", 0), 1)) for h in part.get("holes", []))
+    cuts = sorted(tuple(sorted(np.round(np.abs(np.subtract(c["max"], c["min"])), 0))) for c in part.get("cutouts", []))
+    return (part["shape"], tuple(sorted(np.round(np.abs(part["size"]), 0))), round(part["inner_diameter"]),
+            tuple(holes), tuple(cuts), tuple(sorted(np.round(_sides(part["profile"])))) if part.get("profile") else ())
+
+
+def group(parts):
+    """[(item code, [parts...])] in order of first appearance."""
+    groups = {}
+    for p in parts:
+        groups.setdefault(signature(p), []).append(p)
+    out = []
+    for i, members in enumerate(groups.values()):
+        code = chr(ord("A") + i) if i < 26 else f"Z{i - 25}"
+        out.append((code, members))
+    return out
+
+
+def models(parts, shapes):
+    """Viewer records. Viewer axes: x = X, y = Z (up), z = -Y (front toward the viewer)."""
+    out = []
+    items = group(parts)
+    kind_of = {p["id"]: (i, code) for i, (code, members) in enumerate(items) for p in members}
+    for p, shape in zip(parts, shapes):
+        if shape is None:
+            continue
+        verts, tri = model3d.mesh(shape)
+        v = np.asarray(verts, float).reshape(-1, 3)
+        v = np.column_stack([v[:, 0], v[:, 2], -v[:, 1]])
+        i, code = kind_of[p["id"]]
+        out.append({
+            "id": p["id"], "name": p["name"], "kind": i, "code": code, "color": COLORS[i % len(COLORS)],
+            "verts": np.round(v, 3).ravel().tolist(), "tri": [int(t) for t in tri],
+            "note": f"{spec(p)} · {KIND_KO.get(p['kind'], p['kind'])} · {p['material']} · 확신 {p['confidence']}"
+                    + (f" · 가공 {machining(p)}" if p.get("holes") else "")
+                    + (f" · {p['note']}" if p["note"] else ""),
+            "label": "", "ref": None, "marks": [],
+            "bounds": [v.min(axis=0).tolist(), v.max(axis=0).tolist()],
+        })
+    if not out:
+        return out
+    b = np.array([m["bounds"] for m in out])
+    lo, hi = b[:, 0].min(axis=0), b[:, 1].max(axis=0)
+    span, center = hi - lo, (lo + hi) / 2
+    for m in out:
+        mid = np.mean(m["bounds"], axis=0)
+        m["move"] = ((mid - center) / np.maximum(span, 1) * span.max() * 0.6).tolist()
+        size = np.subtract(m["bounds"][1], m["bounds"][0])
+        m["size"] = " × ".join(f"{x:.1f}".rstrip("0").rstrip(".") for x in size)
+    return out
+
+
+def viewer(records, title, status):
+    assets = {e: (ROOT / "viewer" / f"viewer.{e}").read_text("utf8") for e in ("html", "css", "js")}
+    script = assets["js"].removeprefix("export default ")
+    payload = json.dumps({"parts": records}, ensure_ascii=False, allow_nan=False).replace("<", r"<")
+    return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title><style>
+body{{margin:16px auto;padding:0 14px;background:#f1f5fb;max-width:1320px;color:#132949;font:14px 'Malgun Gothic',sans-serif}}
+{assets["css"]}
+.stage{{height:clamp(360px,62vh,780px)}} #list{{max-height:62vh}}
+</style><h3>{escape(title)}</h3><p>{escape(status)} · 용접 전 부품 · 완성품 1개 기준. 제작 전 원본 도면을 확인하세요.</p>
+{assets["html"]}<script>({script})({{parentElement:document,data:{payload}}})</script></html>""".encode()
+
+
+def bom_rows(parts, quantity):
+    rows = []
+    for code, members in group(parts):
+        p = members[0]
+        rows.append({
+            "품번": code, "부품명": p["name"], "종류": KIND_KO.get(p["kind"], p["kind"]), "재질": p["material"],
+            "규격": spec(p), "가공": machining(p), "수량(1개당)": len(members), "총수량": len(members) * max(quantity, 1),
+            "확신": min((m["confidence"] for m in members), key=["low", "medium", "high"].index),
+            "구성 id": ", ".join(m["id"] for m in members), "근거": ", ".join(p["evidence"]), "비고": p["note"],
+        })
+    return rows
+
+
+def workbook(sheets):
+    """`sheets` = [(name, rows, verdict, notes)]."""
+    book = Workbook()
+    book.remove(book.active)
+    head = PatternFill("solid", fgColor="DCE6F5")
+    for name, rows, verdict, notes in sheets:
+        ws = book.create_sheet(name[:31])
+        ws.append([f"{name} · {verdict}"])
+        ws["A1"].font = Font(bold=True, size=12)
+        columns = list(rows[0]) if rows else ["품번"]
+        ws.append(columns)
+        for cell in ws[2]:
+            cell.font, cell.fill = Font(bold=True), head
+        for r in rows:
+            ws.append([r[c] for c in columns])
+            for cell in ws[ws.max_row]:
+                if isinstance(cell.value, str):
+                    cell.data_type = "s"
+        ws.append([])
+        for n in notes:
+            ws.append([n])
+        for col, width in zip("ABCDEFGHIJKL", (6, 22, 10, 18, 22, 30, 10, 8, 8, 24, 20, 40)):
+            ws.column_dimensions[col].width = width
+        for row in ws.iter_rows(min_row=3):
+            for cell in row:
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+    buf = BytesIO()
+    book.save(buf)
+    return buf.getvalue()

@@ -1,0 +1,20 @@
+<section class="scene">
+  <article>
+    <div class="tools">
+      <button data-cam="iso">입체</button><button data-cam="front">정면</button>
+      <button data-cam="side">측면</button><button data-cam="top">위</button><button data-cam="back">후면</button>
+      <button id="cut">내부 보기</button><button id="reset">초기화</button>
+    </div>
+    <div class="stage">
+      <canvas id="cv" tabindex="0" aria-label="드래그로 회전, 휠로 확대, 부품 클릭 시 선택"></canvas>
+      <small id="mode"></small><small class="tips">드래그 회전 · 휠 확대 · Shift + 드래그 이동</small>
+      <div class="zoom"><button id="minus" aria-label="축소">−</button><button id="plus" aria-label="확대">＋</button></div>
+    </div>
+    <div class="tools slider"><button id="join">조립</button>
+      <input id="range" type="range" min="0" max="100" value="0" aria-label="분해 정도">
+      <output id="pct"></output><button id="split">분해</button>
+    </div>
+    <div class="info"><img id="pic" alt="부품의 도면 이미지" hidden><button id="solo">선택 부품만 보기</button><strong id="title"></strong><p id="desc"></p></div>
+  </article>
+  <aside><div class="head"><b id="count"></b><button id="clear">전체 보기</button></div><div id="list"></div></aside>
+</section>

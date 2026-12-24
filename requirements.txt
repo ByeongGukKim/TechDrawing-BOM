@@ -4,3 +4,6 @@ numpy
 Pillow
 openpyxl
 streamlit>=1.68,<2
+shapely>=2.1,<3
+cadquery-ocp-novtk>=7.9,<7.10
+requests>=2.32,<3

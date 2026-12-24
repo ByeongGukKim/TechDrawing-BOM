@@ -1,0 +1,25 @@
+{
+ "provider": "claude",
+ "model": "",
+ "effort": "",
+ "min_gain": 0.01,
+ "rounds": 3,
+ "timeout_s": 1200,
+ "page_long_side_px": 3000,
+ "gate": {
+  "explained": 0.85,
+  "supported": 0.80,
+  "min_views": 2,
+  "clash_mm3": 50,
+  "touch_mm": 0.6,
+  "part_supported": 0.75,
+  "missing_spots": 3,
+  "spot_mm": 5,
+  "largest_gap_mm": 30,
+  "largest_gap_share": 0.005
+ },
+ "small_hole_mm": 16,
+ "tolerance_pt": 3.0,
+ "tolerance_mm": 4.0,
+ "search_pt": 10
+}
