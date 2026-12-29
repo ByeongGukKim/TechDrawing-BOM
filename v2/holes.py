@@ -120,6 +120,28 @@ def _explained(cand, part, depth_axis, tol):
     return False
 
 
+def _aligned(report, boxes, slack=2.0, off=1.0):
+    """{view id: placement}, where views drawn in line on the sheet agree on their common direction.
+
+    Two views of one product with the same two ends on paper show the same model axis from the same start.
+    A view the model fits badly, such as a stepped section, can be placed some way off along it; it then
+    takes the position of the best fitting view in line with it."""
+    placed = [r for r in report["views"] if r["id"] in boxes and "placement" in r and not r.get("box")]
+    out = {r["id"]: list(r["placement"]) for r in report["views"] if "placement" in r}
+    for r in placed:
+        for side in (0, 1):  # across the sheet, then down it
+            def line(q):
+                info = boxes[q["id"]]
+                return info["page"], q["turn"], model3d.VIEWS[q["direction"]][side], q["placement"][2]
+            ends = [boxes[r["id"]]["box"][i] for i in (side, side + 2)]
+            group = [q for q in placed if line(q) == line(r) and
+                     all(abs(boxes[q["id"]]["box"][i] - e) <= slack for i, e in zip((side, side + 2), ends))]
+            best = max(group, key=lambda q: q["explained"] + q["supported"])
+            if abs(best["placement"][side] - r["placement"][side]) > off:  # page pt; less is ordinary play
+                out[r["id"]][side] = best["placement"][side]
+    return out
+
+
 def add(answer, description, pages, report, settings):
     """The answer with code-found small holes added to its parts, and how many were added."""
     small = settings.get("small_hole_mm", 16)
@@ -132,11 +154,13 @@ def add(answer, description, pages, report, settings):
             shapes.append(None)
     boxes = {v["id"]: v for v in description["views"]}
     found = []
+    placements = _aligned(report, boxes)
     for r in report["views"]:
         info = boxes.get(r["id"])
         if not info or "placement" not in r:
             continue
         page = pages[info["page"] - 1]
+        r = dict(r, placement=placements[r["id"]])
         for cand in drawn_holes(info, r, page, page["pen"], small):
             cand["direction"], cand["role"] = r["direction"], r["role"]
             v = next((v for v in answer["views"] if v["id"] == r["id"]), {})
