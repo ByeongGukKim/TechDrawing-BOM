@@ -1,10 +1,11 @@
-"""3D viewer page, BOM workbook and the grouping of identical parts."""
+"""3D viewer page, BOM rows and workbook, and small pictures of parts."""
 
 import json
 from html import escape
 from io import BytesIO
 from pathlib import Path
 
+import cv2
 import model3d
 import numpy as np
 from openpyxl import Workbook
@@ -31,7 +32,8 @@ def spec(part):
         if len(sides) == 4:  # a sloped plate: short sides are its thickness, unless the extrusion is thinner
             dims = sorted([min(sides), max(sides), length])
             return f"{fmt(dims[0])}T × {fmt(dims[1])} × {fmt(dims[2])}"
-        return f"{len(sides)}각 " + " × ".join(fmt(v) for v in sides) + f" / {fmt(length)}T"
+        a, b = sorted(np.ptp(np.asarray(part["profile"], float), axis=0))
+        return f"{fmt(length)}T × {fmt(a)} × {fmt(b)} ({len(sides)}각형)"
     if part["kind"] == "plate":
         return f"{fmt(s[0])}T × {fmt(s[1])} × {fmt(s[2])}"
     return " × ".join(fmt(v) for v in part["size"])
@@ -55,31 +57,14 @@ def machining(part):
     return ", ".join(f"{n} ×{c}" for n, c in sorted(counts.items()))
 
 
-def signature(part):
-    """Parts with the same shape, size and openings are one item; position and turn do not matter."""
-    holes = sorted((round(h["diameter"], 1), h.get("tap", ""), round(h.get("depth", 0), 1)) for h in part.get("holes", []))
-    cuts = sorted(tuple(sorted(np.round(np.abs(np.subtract(c["max"], c["min"])), 0))) for c in part.get("cutouts", []))
-    return (part["shape"], tuple(sorted(np.round(np.abs(part["size"]), 0))), round(part["inner_diameter"]),
-            tuple(holes), tuple(cuts), tuple(sorted(np.round(_sides(part["profile"])))) if part.get("profile") else ())
+def item_code(i):
+    return chr(ord("A") + i) if i < 26 else f"Z{i - 25}"
 
 
-def group(parts):
-    """[(item code, [parts...])] in order of first appearance."""
-    groups = {}
-    for p in parts:
-        groups.setdefault(signature(p), []).append(p)
+def models(parts, shapes, items):
+    """Viewer records; `items` = identity.group(parts). Viewer axes: x = X, y = Z (up), z = -Y (front toward the viewer)."""
     out = []
-    for i, members in enumerate(groups.values()):
-        code = chr(ord("A") + i) if i < 26 else f"Z{i - 25}"
-        out.append((code, members))
-    return out
-
-
-def models(parts, shapes):
-    """Viewer records. Viewer axes: x = X, y = Z (up), z = -Y (front toward the viewer)."""
-    out = []
-    items = group(parts)
-    kind_of = {p["id"]: (i, code) for i, (code, members) in enumerate(items) for p in members}
+    kind_of = {p["id"]: (i, item_code(i)) for i, (members, *_) in enumerate(items) for p in members}
     for p, shape in zip(parts, shapes):
         if shape is None:
             continue
@@ -122,15 +107,17 @@ body{{margin:16px auto;padding:0 14px;background:#f1f5fb;max-width:1320px;color:
 {assets["html"]}<script>({script})({{parentElement:document,data:{payload}}})</script></html>""".encode()
 
 
-def bom_rows(parts, quantity):
+def bom_rows(items, quantity):
+    """One row per item of identity.group(parts)."""
     rows = []
-    for code, members in group(parts):
+    for i, (members, material, _) in enumerate(items):
         p = members[0]
         rows.append({
-            "품번": code, "부품명": p["name"], "종류": KIND_KO.get(p["kind"], p["kind"]), "재질": p["material"],
+            "품번": item_code(i), "부품명": p["name"], "종류": KIND_KO.get(p["kind"], p["kind"]), "재질": material,
             "규격": spec(p), "가공": machining(p), "수량(1개당)": len(members), "총수량": len(members) * max(quantity, 1),
             "확신": min((m["confidence"] for m in members), key=["low", "medium", "high"].index),
             "구성 id": ", ".join(m["id"] for m in members), "근거": ", ".join(p["evidence"]), "비고": p["note"],
+            "재질 표기": p["material"],
         })
     return rows
 
@@ -156,7 +143,7 @@ def workbook(sheets):
         ws.append([])
         for n in notes:
             ws.append([n])
-        for col, width in zip("ABCDEFGHIJKL", (6, 22, 10, 18, 22, 30, 10, 8, 8, 24, 20, 40)):
+        for col, width in zip("ABCDEFGHIJKLM", (6, 22, 10, 18, 22, 30, 10, 8, 8, 24, 20, 40, 18)):
             ws.column_dimensions[col].width = width
         for row in ws.iter_rows(min_row=3):
             for cell in row:
@@ -164,3 +151,18 @@ def workbook(sheets):
     buf = BytesIO()
     book.save(buf)
     return buf.getvalue()
+
+
+def picture(shape, size=160):
+    """PNG line drawing of one part, seen from the front, right and above."""
+    lines = [np.array(line) for line, visible in model3d.projected([shape], "iso")[0] if visible]
+    img = np.full((size * 2, size * 2, 3), 255, np.uint8)
+    if lines:
+        p = np.vstack(lines)
+        lo, hi = p.min(axis=0), p.max(axis=0)
+        k = (size * 2 - 24) / max((hi - lo).max(), 1e-6)
+        for line in lines:
+            q = (line - (lo + hi) / 2) * k * [1, -1] + size
+            cv2.polylines(img, [np.round(q * 16).astype(np.int32)], False, (110, 60, 20), 2, cv2.LINE_AA, 4)
+    img = cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)
+    return cv2.imencode(".png", img)[1].tobytes()

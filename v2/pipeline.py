@@ -3,7 +3,8 @@
   python v2\\pipeline.py drawing.pdf [--hint "..."] [--rounds 3] [--provider claude|codex] [--effort low|medium|high]
   python v2\\pipeline.py drawing.pdf --answer answer.json      verify a given answer, no AI
 
-Writes v2\\output\\<time>_<name>\\ with one folder per drawing and BOM.xlsx for all of them.
+Writes v2\\output\\<time>_<name>\\ with one folder per drawing and BOM.xlsx for all of them, and puts each
+drawing's BOM into the parts library (not with --answer or --out).
 """
 
 import argparse
@@ -23,6 +24,8 @@ sys.path.insert(0, str(HERE))
 import ai
 import extract
 import holes
+import identity
+import library
 import model3d
 import outputs
 import verify
@@ -157,13 +160,14 @@ def _finish(code, description, plain, folder, cfg, history, best_round, answer, 
     good = [(p, s) for p, s in zip(answer["parts"], shapes) if s is not None]
     parts = [p for p, _ in good]
     verdict = "통과" if report["passed"] else "검토 필요"
-    records = outputs.models(parts, [s for _, s in good])
+    items = identity.group(parts, description["title"].get("material", ""))
+    records = outputs.models(parts, [s for _, s in good], items)
     title = f"{code} {answer['drawing'].get('name', '')}".strip()
     (folder / "viewer.html").write_bytes(outputs.viewer(records, title, verdict))
     if good:
         (folder / "model.step").write_bytes(model3d.step([s for _, s in good]))
     quantity = answer["drawing"].get("quantity") or 1
-    rows = outputs.bom_rows(parts, quantity)
+    rows = outputs.bom_rows(items, quantity)
     result = {
         "code": code, "name": answer["drawing"].get("name", ""), "verdict": verdict, "reasons": report["reasons"],
         "warnings": report.get("warnings", []), "best_round": best_round, "rounds": len(history), "quantity": quantity,
@@ -201,6 +205,7 @@ def main():
     if args.only:
         drawings = [d for d in drawings if d[0] in args.only]
     (root / "job.json").write_text(json.dumps({"pdf": pdf.name, "provider": cfg["provider"], "hint": args.hint,
+                                               "answer": bool(args.answer),
                                                "drawings": [c for c, _ in drawings]}, ensure_ascii=False, indent=1),
                                    encoding="utf8")
     results, sheets = [], []
@@ -222,6 +227,14 @@ def main():
     (root / "summary.json").write_text(json.dumps(
         [{k: r.get(k) for k in ("code", "name", "verdict", "reasons")} for r in results], ensure_ascii=False, indent=1),
         encoding="utf8")
+    if not args.answer and not args.out:
+        progress(98, "부품 목록에 등록 중")
+        for r in results:
+            if r["verdict"] != "실패":
+                try:
+                    library.register(root / r["code"])
+                except Exception:  # noqa: BLE001 - the analysis itself is saved; the parts page retries
+                    traceback.print_exc()
     progress(100, "완료")
     print("OUTPUT:", root, flush=True)
 

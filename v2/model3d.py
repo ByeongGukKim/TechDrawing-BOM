@@ -306,6 +306,8 @@ def outline(part, direction, cut=None):
 
 def _projector(direction):
     """Projection whose screen axes are the view's (u right, v up): z points from the drawing to the eye."""
+    if direction == "iso":  # not a drawing view: only for pictures
+        return HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(1, -1.4, 1), gp_Dir(1.4, 1, 0)))
     (ua, us), _, (da, ds) = VIEWS[direction]
     z = [0.0, 0.0, 0.0]
     z[da] = -ds

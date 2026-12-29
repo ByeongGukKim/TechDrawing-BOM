@@ -10,6 +10,7 @@ __pycache__/
 # Drawing data
 input/
 output/
+v2/data/
 
 # Confidential files
 *.pdf
