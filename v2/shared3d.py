@@ -1,4 +1,4 @@
-"""3D comparison of products: which parts they share, and where each part sits in every product.
+"""Where a shared part is used: every product that has it, and the places where it is attached.
 
 Built from the saved analyses and the parts library; no AI is called and no file is written.
 """
@@ -34,7 +34,7 @@ def product(code, run):
         v, t, e = built[key]
         if not len(v):
             continue
-        rows.append([p["id"], nt, len(t), ne, len(e), v.min(axis=0) + at, v.max(axis=0) + at])
+        rows.append([p["id"], nt, len(t), ne, len(e), v.min(axis=0) + at, v.max(axis=0) + at, p.get("name", "")])
         verts.append(v + at)
         tris.append(t + nv)
         lines.append(e + at)
@@ -43,7 +43,67 @@ def product(code, run):
     middle = (verts.min(axis=0) + verts.max(axis=0)) / 2
     for r in rows:
         r[5], r[6] = r[5] - middle, r[6] - middle
-    return {"code": code, "verts": verts - middle, "tris": np.concatenate(tris), "lines": lines - middle, "parts": rows}
+    verts, tris = verts - middle, np.concatenate(tris)
+    return {"code": code, "verts": verts, "tris": tris, "lines": lines - middle, "parts": rows,
+            "on": attached(verts, tris, rows)}
+
+
+def _inside(points, corners, axis):
+    """Which points lie inside a closed mesh: a ray along `axis` leaves it an odd number of times.
+    `corners` holds the three corners of every triangle."""
+    a, b = model3d.across("XYZ"[axis])
+    low, high = corners[..., [a, b]].min(axis=1), corners[..., [a, b]].max(axis=1)
+    corners = corners[np.all((low < points[:, [a, b]].max(axis=0)) & (high > points[:, [a, b]].min(axis=0)), axis=1)]
+    p, q = points[:, None, [a, b]], corners[None][..., [a, b]]
+    # twice the signed areas of the three triangles that the point makes with the sides
+    side = [(q[:, :, i, 0] - p[..., 0]) * (q[:, :, j, 1] - p[..., 1]) - (q[:, :, j, 0] - p[..., 0]) * (q[:, :, i, 1] - p[..., 1])
+            for i, j in ((1, 2), (2, 0), (0, 1))]
+    total = side[0] + side[1] + side[2]
+    hit = np.all([d > 0 for d in side], axis=0) | np.all([d < 0 for d in side], axis=0)
+    height = sum(d * corners[None, :, k, axis] for k, d in enumerate(side)) / np.where(hit, total, 1)
+    return (hit & (height > points[:, None, axis])).sum(axis=1) % 2 == 1
+
+
+def _spread(start, end):
+    """Points along a stretch and the length each stands for: seven even ones, and more near the ends, where a
+    narrow rim would be missed. Slightly off round numbers, so that no ray runs along an edge."""
+    length = end - start
+    at = np.concatenate([(np.arange(7) + 0.4871) / 7 * length, *([d, length - d] for d in (2.013, 6.037) if 2 * d < length)])
+    at = np.unique(at)
+    limits = np.concatenate([[0], (at[1:] + at[:-1]) / 2, [length]])
+    return start + at, np.diff(limits)
+
+
+def attached(verts, tris, rows, gap=0.6):
+    """For every part the index of the part it is attached to, or -1: the largest flat contact with a part
+    that is not smaller. Boxes that touch are only candidates; a grid of points shows real contact, so a plate
+    that is cut away at that place does not count."""
+    if not rows:
+        return []
+    lo, hi = np.array([r[5] for r in rows], float), np.array([r[6] for r in rows], float)
+    volume = np.prod(hi - lo, axis=1)
+    corners = [verts[tris[r[1]:r[1] + r[2]]].reshape(-1, 3, 3) for r in rows]
+    out = []
+    for i in range(len(rows)):
+        best = (0.0, -1)
+        for axis in range(3):
+            a, b = [k for k in range(3) if k != axis]
+            start, end = np.maximum(lo[i], lo), np.minimum(hi[i], hi)
+            area = np.clip(end[:, a] - start[:, a], 0, None) * np.clip(end[:, b] - start[:, b], 0, None)
+            for sign, face, other in ((-1, lo[i, axis], hi[:, axis]), (1, hi[i, axis], lo[:, axis])):
+                near = (np.abs(other - face) <= gap) & (volume >= volume[i] * 0.999) & (np.arange(len(rows)) != i)
+                for j in np.flatnonzero(near & (area > best[0])):
+                    (p, wide), (q, deep) = _spread(start[j, a], end[j, a]), _spread(start[j, b], end[j, b])
+                    points = np.empty((len(p) * len(q), 3))
+                    points[:, a], points[:, b] = np.repeat(p, len(q)), np.tile(q + 0.0043, len(p))
+                    mine, theirs = points.copy(), points
+                    mine[:, axis], theirs[:, axis] = face - sign * 0.3, other[j] + sign * 0.3
+                    both = _inside(mine, corners[i], axis) & _inside(theirs, corners[j], axis)
+                    real = np.outer(wide, deep).ravel() @ both
+                    if real > best[0]:
+                        best = (real, int(j))
+        out.append(best[1])
+    return out
 
 
 def _moved(part, at):
@@ -58,15 +118,9 @@ def _moved(part, at):
                   for h in part.get("holes", [])]}, sort_keys=True)
 
 
-def partners(code, entries, limit=3):
-    """The drawings that share the most parts with `code`: [(code, number of shared IDs)]."""
-    count = {}
-    for e in entries:
-        if code in e["drawings"]:
-            for other in e["drawings"]:
-                if other != code:
-                    count[other] = count.get(other, 0) + 1
-    return sorted(count.items(), key=lambda c: (-c[1], c[0]))[:limit]
+def users(entries):
+    """The drawings that have at least one part in common with another drawing, in order."""
+    return sorted({c for e in entries if len(e["drawings"]) > 1 for c in e["drawings"]})
 
 
 def turns():
@@ -99,22 +153,36 @@ def size_key(spec, material):
     return f"{material}|{'Ø' if 'Ø' in plain else ''}|{sorted(float(n) for n in re.findall(r'[0-9.]+', plain))}"
 
 
-def page(products, entries, drawings):
-    """The viewer as one HTML text. `products` = results of product(), the first one is shown large.
+def _lay(products, places):
+    """One turn per product. Products that share parts, directly or through others, are laid like the flattest of
+    them, so the same place can be compared from the same side."""
+    out, left = {}, list(range(len(products)))
+    while left:
+        pairs = [(k, m) for k in left for m in out if places[k].keys() & places[m].keys()]
+        if pairs:
+            k, m = max(pairs, key=lambda c: len(places[c[0]].keys() & places[c[1]].keys()))
+            out[k] = best_turn(places[k], {i: c @ out[m].T for i, c in places[m].items()})
+        else:  # nothing in common with those already laid
+            k = min(left, key=lambda k: np.ptp(products[k]["verts"][:, 2]))
+            out[k] = np.eye(3)
+        left.remove(k)
+    return [out[k] for k in range(len(products))]
 
-    All are turned to lie like the flattest one, so the same place can be compared from the same side."""
+
+def page(products, entries, drawings):
+    """The viewer as one HTML text. `products` = results of product() for the drawings of users()."""
     about = {d["code"]: d for d in drawings}
     data, used, placing = [], set(), []
     for q in products:
-        part_id = {m: r["부품 ID"] for r in library.bom(q["code"]) for m in r["구성 id"].split(", ")}
-        rows = [(part_id[r[0]], *r[1:]) for r in q["parts"] if r[0] in part_id]
+        of = {m: r["부품 ID"] for r in library.bom(q["code"]) for m in r["구성 id"].split(", ")}
+        kept = [k for k, r in enumerate(q["parts"]) if r[0] in of]
+        index = {k: n for n, k in enumerate(kept)}
+        rows = [(of[q["parts"][k][0]], *q["parts"][k][1:], index.get(q["on"][k], -1)) for k in kept]
         centres = {}
         for r in rows:
             centres.setdefault(r[0], []).append((r[5] + r[6]) / 2)
         placing.append((rows, {i: np.array(c) for i, c in centres.items()}))
-    flat = int(np.argmin([np.ptp(q["verts"][:, 2]) for q in products]))
-    for q, (rows, centres) in zip(products, placing):
-        turn = np.eye(3) if q is products[flat] else best_turn(centres, placing[flat][1])
+    for q, (rows, centres), turn in zip(products, placing, _lay(products, [c for _, c in placing])):
         verts, lines = q["verts"] @ turn.T, q["lines"] @ turn.T
         # 0.1 mm steps; a product beyond 6.5 m gets coarser ones
         step = max(0.1, float(np.abs(verts).max()) / 32000)
@@ -122,11 +190,12 @@ def page(products, entries, drawings):
         placed = []
         for r in rows:
             a, b = turn @ r[5], turn @ r[6]
-            placed.append([*r[:5], *np.round([*np.minimum(a, b), *np.maximum(a, b)], 1).tolist()])
+            placed.append([*r[:5], *np.round([*np.minimum(a, b), *np.maximum(a, b)], 1).tolist(), r[8], r[7]])
         used |= set(centres)
         data.append({"code": q["code"], "name": about[q["code"]]["name"], "verdict": about[q["code"]]["verdict"], "step": step,
                      "size": np.ptp(verts, axis=0).tolist(), "v": pack(np.round(verts / step), "<i2"),
-                     "t": pack(q["tris"], "<u4"), "e": pack(np.round(lines / step), "<i2"), "p": placed})
+                     "t": pack(q["tris"], "<u4"), "e": pack(np.round(lines / step), "<i2"), "p": placed,
+                     "turned": not np.allclose(turn, np.eye(3))})
     info = {}
     for e in entries:
         if e["id"] in used:

@@ -133,17 +133,11 @@ with tab_parts:
 # The 3D of whole products takes seconds, so it is made only while its tab is open.
 if tab_shared.open:
     with tab_shared:
-        st.caption("부품을 누르면 그 부품을 쓰는 모든 제품에서 붙은 자리가 빨갛게 켜집니다. "
-                   "주황색은 크기는 같은데 구멍이나 모양이 달라 ID가 다른 부품입니다.")
-        common = {d["code"]: sum(d["code"] in e["drawings"] and len(e["drawings"]) > 1 for e in entries) for d in drawings}
-        title = {d["code"]: f"{d['code']} · {d['name']} · 공용 부품 {common[d['code']]}종" for d in drawings}
-        base = st.selectbox("기준 도면", sorted(title, key=lambda c: (-common[c], c)), format_func=title.get)
-        others = shared3d.partners(base, entries)
-        st.caption("함께 비교: " + ", ".join(f"{short(c)} (같은 부품 {n}종)" for c, n in others) if others
-                   else "이 도면과 부품을 함께 쓰는 도면이 없습니다.")
+        st.caption("왼쪽에서 부품을 누르면 그 부품을 쓰는 제품이 모두 나오고, 붙은 자리가 빨갛게 켜집니다. "
+                   "자리마다 확대한 모습과 어디에 붙었는지도 함께 보여 줍니다.")
         runs = {d["code"]: d["run"] for d in drawings}
         products, lost = [], []
-        for c in [base, *(c for c, _ in others)]:
+        for c in shared3d.users(entries):
             try:
                 products.append(product(c, runs[c]))
             except (OSError, ValueError, KeyError):
@@ -151,7 +145,9 @@ if tab_shared.open:
         if lost:
             st.warning(f"분석 결과 폴더가 없거나 읽을 수 없어 3D를 만들지 못했습니다: {', '.join(lost)}")
         if products:
-            st.iframe(shared3d.page(products, entries, drawings), height=780)
+            st.iframe(shared3d.page(products, entries, drawings), height=860)
+        elif not lost:
+            st.info("아직 두 장 이상의 도면이 함께 쓰는 부품이 없습니다.")
 
 with tab_bom:
     of = {d["code"]: d for d in drawings}

@@ -1,90 +1,143 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>공용 부품 3D</title>
 <style>
-:root{color-scheme:light;--ink:#10131a;--soft:#5a6272;--line:#cdd2db;--blue:#0b4f8a;--red:#c1121f;--c4:#0b3f73;--c3:#3c86c6;--c2:#9cc6e8;--c1:#dfe2e7}
+:root{color-scheme:light;--ink:#10131a;--soft:#5a6272;--line:#cdd2db;--blue:#0b4f8a;--red:#c1121f;--amber:#965900}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 Pretendard,'Malgun Gothic','Apple SD Gothic Neo',sans-serif;word-break:keep-all}
-#app{display:grid;grid-template-columns:310px minmax(0,1fr);height:100vh;border:1px solid var(--line)}
-aside{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}aside>*{padding-inline:16px}
-p{margin:0}.soft{color:var(--soft);font-size:14px}
-#info{border-bottom:1px solid var(--line);padding-block:14px;min-height:240px}#info h2{font-size:22px;margin:0;line-height:1.3}#info .row{display:flex;gap:14px;align-items:center;margin-bottom:8px}#info img{width:84px;height:84px;flex:none;border:1px solid var(--line);border-radius:4px}
-#info .twin{margin-top:10px;padding:8px 10px;background:#fff4e0;border-radius:4px;font-size:14px;max-height:176px;overflow-y:auto}.twin p{margin-top:4px}.twin button{min-height:28px;padding:0 8px;font-weight:700}.view .amb{color:#965900;font-weight:700}#info .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:4px;cursor:pointer;min-height:40px;padding:4px 12px}button:hover{border-color:var(--blue)}:focus-visible{outline:3px solid var(--red);outline-offset:1px}
-button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-#list{flex:1;overflow-y:auto;padding-block:12px 20px}#list h3{font-size:15px;margin:10px 0 6px;display:flex;align-items:center;gap:8px}#list h3 i,.key i{width:16px;height:16px;border-radius:3px;display:inline-block;flex:none}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.grid button{padding:4px;font-size:13px;line-height:1.3;text-align:center}.grid img{display:block;width:100%;max-height:62px;object-fit:contain}.grid button.on{background:#fdecee;border-color:var(--red);color:var(--red);font-weight:700}
-main{display:grid;grid-template-rows:auto minmax(0,1.75fr) minmax(0,1fr);background:var(--line);gap:1px;overflow:hidden}
-.bar{background:#fff;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:10px 20px;font-size:15px}.bar span.key{display:inline-flex;align-items:center;gap:6px}.bar div{margin-left:auto;display:flex;gap:6px}
-#small{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
-.view{position:relative;background:#fff;overflow:hidden}.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.view svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.view .cap{position:absolute;left:20px;top:12px;font-size:15px;line-height:1.4;pointer-events:none}.view .cap b{font-size:17px}.view .cap{background:#ffffffd9;padding:2px 8px 2px 0;border-radius:3px}.view .cnt{color:var(--red);font-weight:700}.view .none{color:var(--soft)}
-#big canvas{cursor:grab;touch-action:none}#small canvas{cursor:pointer}#small .cap{left:14px;top:8px}#small .cap b{font-size:15px}#small .cap{font-size:14px}
-#small .swap{position:absolute;right:8px;bottom:8px;font-size:14px;min-height:36px;padding:2px 10px}
-@media(max-width:900px){#app{display:flex;flex-direction:column;height:auto}aside{display:contents}aside>*{padding-inline:16px}main{order:2;grid-template-rows:auto 340px auto}#info{order:3;min-height:0}#list{order:4;overflow:visible}.bar{padding:10px 16px}.bar div{margin-left:0}#small .view{height:180px}}
-@media(max-width:560px){#small{grid-template-columns:1fr}}
+p,h2,h3{margin:0}.soft{color:var(--soft);font-size:14px}
+button,input{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:4px;min-height:36px;padding:4px 12px}button{cursor:pointer}button:hover{border-color:var(--blue)}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:1px}canvas:focus-visible{outline-offset:-3px}
+#app{display:grid;grid-template-columns:300px minmax(0,1fr);height:100vh;border:1px solid var(--line)}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+aside label{padding:12px 14px;border-bottom:1px solid var(--line);font-size:14px}aside input{width:100%;margin-top:4px;font-size:15px}
+#list{flex:1;overflow-y:auto;padding:4px 14px 20px}#list h3{font-size:15px;margin:12px 0 6px}
+#list button{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;width:100%;text-align:left;padding:5px 8px;margin-bottom:5px;line-height:1.35}#list img{width:56px;height:46px;object-fit:contain}#list b{display:block;font-size:15px}#list span span{font-size:13px;color:var(--soft)}
+#list button.on{background:#fdecee;border-color:var(--red)}#list button.on b{color:var(--red)}
+main{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+#head{border-bottom:1px solid var(--line);padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}#head img{width:84px;height:76px;object-fit:contain;border:1px solid var(--line);border-radius:4px}
+#info{flex:1 1 220px}#info h2{font-size:21px;line-height:1.35}#info h2 span{font-weight:400;font-size:17px;margin-left:6px}#info .sum{font-size:17px}#info .sum b{color:var(--red)}
+#cams{flex:0 1 300px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#cams p{width:100%;text-align:right;font-size:13px;color:var(--soft)}
+#twins{flex:1 1 100%;background:#fff4e0;border-radius:4px;padding:6px 10px;font-size:14px;max-height:84px;overflow-y:auto}#twins:empty{display:none}#twins button{min-height:28px;padding:0 8px;font-weight:700;margin:2px 4px 2px 0}#twins span{display:inline-block;margin-right:14px}
+#cards{overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(310px,1fr);gap:1px;background:var(--line)}#cards.one{grid-template-columns:minmax(0,1fr)}#cards.few{grid-auto-rows:minmax(480px,1fr)}
+.card{background:#fff;display:flex;flex-direction:column;overflow:hidden}.card header{padding:8px 14px 6px;line-height:1.4}.card header b{font-size:17px}.card header .n{color:var(--red);font-weight:700;float:right}
+.card.gone{padding:8px 14px;min-height:0}
+.body{flex:1;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1.35fr) minmax(0,1fr);border-top:1px solid var(--line)}.few .body{grid-template:minmax(0,1.35fr) minmax(0,1fr) auto/minmax(0,1fr)}
+.view{position:relative;overflow:hidden}.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.view svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.whole canvas{cursor:grab;touch-action:pan-y}.near{border-left:1px solid var(--line)}.few .near{border-left:0;border-top:1px solid var(--line)}.near canvas{cursor:pointer}
+.step{grid-column:1/-1;display:flex;gap:4px 8px;align-items:center;min-height:68px;padding:5px 10px;border-top:1px solid var(--line);font-size:14px;line-height:1.35}.step span{flex:1}.step button{flex:none;min-width:36px;padding:0;font-size:20px;line-height:1}.step>b{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:900px){#app{display:block;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}#list{max-height:240px}main{display:block}#cams{justify-content:flex-start}#cams p{text-align:left}#cards{overflow:visible}}
+@media(max-width:640px){#cards,#cards.few{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}.body,.few .body{grid-template:260px 240px auto/minmax(0,1fr)}.near{border-left:0;border-top:1px solid var(--line)}}
 </style></head><body><div id="app">
-<aside><div id="info" aria-live="polite"></div><div id="list"></div></aside>
-<main><div class="bar"><span class="key"><i style="background:var(--c4)"></i>도면 4장 이상이 함께 씀</span><span class="key"><i style="background:var(--c3)"></i>3장</span><span class="key"><i style="background:var(--c2)"></i>2장</span><span class="key"><i style="background:var(--c1)"></i>이 도면에만 있음</span><div><button data-cam="iso">입체</button><button data-cam="top">위</button><button data-cam="bottom">아래</button><button data-cam="front">앞</button><button id="out" aria-label="축소">−</button><button id="in" aria-label="확대">＋</button></div></div>
-<div class="view" id="big"></div><div id="small"></div></main></div>
+<aside><label>부품 찾기<input id="find" type="search" placeholder="ID, 규격, 구멍 (예: 26 40 M5)"></label><nav id="list" aria-label="공용 부품"></nav></aside>
+<main><div id="head"><img id="pic" alt=""><div id="info" aria-live="polite" tabindex="-1"></div>
+<div id="cams"><button data-cam="iso">입체</button><button data-cam="top">위</button><button data-cam="bottom">아래</button><button data-cam="front">앞</button><p>끌면 모든 제품이 함께 돌아갑니다 · 그림을 누른 뒤 휠로 확대 · 왼쪽/앞쪽은 '앞' 화면 기준</p></div>
+<div id="twins"></div></div><div id="cards"></div></main></div>
 <script>{
 const D=@DATA@;
-const $=s=>document.querySelector(s),raw=(b,T)=>{const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return new T(a.buffer)};
-const uses=i=>Object.keys(D.info[i].use).length,tone=i=>TONE[Math.min(4,uses(i))],esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),TONE={4:hex('#0b3f73'),3:hex('#3c86c6'),2:hex('#9cc6e8'),1:hex('#dfe2e7')},RED=hex('#c1121f'),PALE=hex('#eceef1'),AMBER=hex('#f0a020');
-const ISO=[-.55,.62],CAM={iso:ISO,top:[0,Math.PI/2],bottom:[0,-Math.PI/2],front:[0,0]};
-let twins=[],yaw=ISO[0],pitch=ISO[1],sel=null,near=-1,main=0;
-D.prods.forEach(p=>{p.V=raw(p.v,Int16Array);p.T=raw(p.t,Uint32Array);p.E=raw(p.e,Int16Array);p.parts=p.p.map(a=>({id:a[0],t:[a[1],a[2]],e:[a[3],a[4]],lo:a.slice(5,8),hi:a.slice(8,11)}));p.parts.forEach(q=>{q.c=q.lo.map((v,i)=>(v+q.hi[i])/2)});p.where=[...p.parts].sort((a,b)=>Math.round((a.c[0]-b.c[0])/60)||a.c[1]-b.c[1])});
-// camera axes in model space (X width, Y depth, Z up); orthographic like a drawing
-const axes=()=>{const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),s=Math.sin(pitch);return{r:[a,b,0],u:[-b*s,a*s,c],f:[b*c,-a*c,s]}};
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+const raw=(b,T)=>{const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return new T(a.buffer)};
+const RED=hex('#c1121f'),PALE=hex('#eceef1'),HOST=hex('#aebdd0'),LINE=[.72,.74,.78],DARK=[.35,.02,.05];
+const CAM={iso:[-.55,.62],top:[0,Math.PI/2],bottom:[0,-Math.PI/2],front:[0,0]};
+const uses=i=>Object.keys(D.info[i].use).length,made=i=>D.info[i].mach||'구멍 없음';
 const all=[...new Set(Object.values(D.info).flatMap(i=>Object.keys(i.use)))],mid=c=>c.split('-').length===3?c.split('-')[1]:c,short=c=>all.filter(o=>mid(o)===mid(c)).length>1?c:mid(c);
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],corners=(l,h)=>[0,1,2,3,4,5,6,7].map(i=>[i&1?h[0]:l[0],i&2?h[1]:l[1],i&4?h[2]:l[2]]);
+const span=l=>Math.max(...l)-Math.min(...l),middle=l=>(Math.max(...l)+Math.min(...l))/2;
+D.prods.forEach(p=>{p.V=raw(p.v,Int16Array);p.T=raw(p.t,Uint32Array);p.E=raw(p.e,Int16Array);
+ p.parts=p.p.map(a=>({id:a[0],t:[a[1],a[2]],e:[a[3],a[4]],lo:a.slice(5,8),hi:a.slice(8,11),on:a[11],name:a[12]||''}));
+ p.parts.forEach(q=>{q.c=q.lo.map((v,i)=>(v+q.hi[i])/2);q.host=p.parts[q.on]||null})});
+let sel=null,yaw=CAM.iso[0],pitch=CAM.iso[1],cards=[];
+
+// ---- drawing: one WebGL context for all views, copied into each view's own canvas
+// camera axes in model space (X width, Y depth, Z up); orthographic like a drawing
+const axes=(y,t)=>{const a=Math.cos(y),b=Math.sin(y),c=Math.cos(t),s=Math.sin(t);return{r:[a,b,0],u:[-b*s,a*s,c],f:[b*c,-a*c,s]}};
 const VS=`#version 300 es
-in vec3 p;uniform vec3 r,u,f,c;uniform vec2 k;uniform float far;uniform float z,m;out vec3 w;void main(){vec3 q=p*m-c;w=p*m;gl_Position=vec4(dot(q,r)*k.x,dot(q,u)*k.y,-dot(q,f)/far-z,1.);}`;
+layout(location=0) in vec3 p;uniform vec3 r,u,f,c;uniform vec2 k;uniform float far,z,m;out vec3 w;void main(){vec3 q=p*m-c;w=p*m;gl_Position=vec4(dot(q,r)*k.x,dot(q,u)*k.y,-dot(q,f)/far-z,1.);}`;
 const FS=`#version 300 es
 precision highp float;in vec3 w;uniform vec3 col,r,u,f;uniform float flat_,alpha;out vec4 o;void main(){vec3 n=normalize(cross(dFdx(w),dFdy(w)));float d=flat_>.5?1.:.74+.26*abs(dot(n,normalize(f*.75+u*.55-r*.35)));o=vec4(col*d,1.)*alpha;}`;
-class View{
- constructor(el,big){this.el=el;this.big=big;el.innerHTML='<canvas></canvas><svg></svg><div class="cap"></div>'+(big?'':'<button class="swap">크게 보기</button>');this.cv=el.querySelector('canvas');this.svg=el.querySelector('svg');this.cap=el.querySelector('.cap');
-  const g=this.g=this.cv.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});if(!g){this.cap.textContent='이 브라우저에서는 3D를 볼 수 없습니다. Chrome이나 Edge로 여세요.';return}
-  const sh=(t,s)=>{const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(x));return x};const P=this.P=g.createProgram();g.attachShader(P,sh(g.VERTEX_SHADER,VS));g.attachShader(P,sh(g.FRAGMENT_SHADER,FS));g.linkProgram(P);g.useProgram(P);
-  this.U={};for(const n of['r','u','f','c','k','z','col','flat_','alpha','m','far'])this.U[n]=g.getUniformLocation(P,n);this.vb=g.createBuffer();this.ib=g.createBuffer();this.eb=g.createBuffer();g.enableVertexAttribArray(0);g.bindAttribLocation(P,0,'p');g.linkProgram(P);g.useProgram(P);for(const n in this.U)this.U[n]=g.getUniformLocation(P,n);
-  this.zoom=1;this.pan=[0,0]}
- load(p){this.p=p;const g=this.g;if(!g)return;g.bindBuffer(g.ARRAY_BUFFER,this.vb);g.bufferData(g.ARRAY_BUFFER,p.V,g.STATIC_DRAW);g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,this.ib);g.bufferData(g.ELEMENT_ARRAY_BUFFER,p.T,g.STATIC_DRAW);g.bindBuffer(g.ARRAY_BUFFER,this.eb);g.bufferData(g.ARRAY_BUFFER,p.E,g.STATIC_DRAW)}
- mine(){return sel?this.p.where.filter(q=>q.id===sel):[]}
- also(){return this.p.where.filter(q=>twins.includes(q.id))}
- frame(){const A=this.A=axes(),w=this.cv.clientWidth,h=this.cv.clientHeight,m=this.mine().length?this.mine():this.also(),q=near>=0&&m.length?m[near%m.length]:null;
-  const s=this.p.size.map(v=>v/2),box=q?corners(q.lo.map((v,i)=>v-Math.max(25,(q.hi[i]-v)*.2)),q.hi.map((v,i)=>v+Math.max(25,(v-q.lo[i])*.2))):corners(s.map(v=>-v),s),us=box.map(b=>dot(b,A.r)),vs=box.map(b=>dot(b,A.u)),mid=l=>(Math.max(...l)+Math.min(...l))/2,sp=l=>Math.max(...l)-Math.min(...l);
-  this.k=Math.min((w-(this.big?70:36))/sp(us),(h-(this.big?90:70))/sp(vs))*this.zoom;const a=mid(us)-this.pan[0]/this.k,b=mid(vs)+this.pan[1]/this.k-(this.big?18:14)/this.k*-1;this.c=[0,1,2].map(i=>A.r[i]*a+A.u[i]*b);this.w=w;this.h=h}
- xy(p){const d=p.map((v,i)=>v-this.c[i]);return[this.w/2+dot(d,this.A.r)*this.k,this.h/2-dot(d,this.A.u)*this.k]}
- draw(){const g=this.g;if(!g||!this.p)return;const d=Math.min(devicePixelRatio||1,2);this.frame();const W=Math.round(this.w*d),H=Math.round(this.h*d);if(this.cv.width!==W||this.cv.height!==H){this.cv.width=W;this.cv.height=H}
-  const U=this.U,A=this.A;g.viewport(0,0,W,H);g.clearColor(1,1,1,1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);
-  g.uniform3fv(U.r,A.r);g.uniform3fv(U.u,A.u);g.uniform3fv(U.f,A.f);g.uniform3fv(U.c,this.c);g.uniform2f(U.k,2*this.k/this.w,2*this.k/this.h);g.uniform1f(U.alpha,1);g.uniform1f(U.m,this.p.step);g.uniform1f(U.far,Math.hypot(...this.p.size)*1.2);
-  const tris=()=>{g.bindBuffer(g.ARRAY_BUFFER,this.vb);g.vertexAttribPointer(0,3,g.SHORT,false,0,0);g.uniform1f(U.flat_,0);g.uniform1f(U.z,0);g.enable(g.POLYGON_OFFSET_FILL);g.polygonOffset(1,1)},line=()=>{g.bindBuffer(g.ARRAY_BUFFER,this.eb);g.vertexAttribPointer(0,3,g.SHORT,false,0,0);g.uniform1f(U.flat_,1);g.uniform1f(U.z,.00002)};
-  const T=(q,c)=>{g.uniform3fv(U.col,c);g.drawElements(g.TRIANGLES,q.t[1],g.UNSIGNED_INT,q.t[0]*4)},E=(q,c)=>{g.uniform3fv(U.col,c);g.drawArrays(g.LINES,q.e[0],q.e[1])};
-  const m=this.mine(),al=this.also();tris();this.p.parts.forEach(q=>T(q,q.id===sel?RED:twins.includes(q.id)?AMBER:sel?PALE:tone(q.id)));line();const ec=sel?[.72,.74,.78]:[.27,.31,.38];g.uniform1f(U.alpha,this.big?1:.55);this.p.parts.forEach(q=>q.id===sel||E(q,ec));
-  if(m.length){g.disable(g.DEPTH_TEST);tris();g.uniform1f(U.alpha,.3);m.forEach(q=>T(q,RED));g.enable(g.DEPTH_TEST);line();g.uniform1f(U.alpha,1);m.forEach(q=>E(q,[.35,.02,.05]))}
-  // a ring where the part is too small on screen to notice
-  const R=this.big?11:7;this.svg.innerHTML=near<0?[...m,...al].filter(q=>{const b=corners(q.lo,q.hi).map(c=>this.xy(c)),x=b.map(v=>v[0]),y=b.map(v=>v[1]);return Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y))<R*1.7}).map(q=>{const[x,y]=this.xy(q.c);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${R}" fill="none" stroke="${q.id===sel?'#c1121f':'#b36b00'}" stroke-width="1.6"/>`}).join(''):'';
-  const n=this.p.parts.filter(q=>uses(q.id)>1).length;this.cap.innerHTML=`<b>${esc(short(this.p.code))}</b> ${esc(this.p.name)}<br>`+(sel?m.length?`<span class="cnt">${m.length}개 사용${near>=0?` · ${near%m.length+1}번째 자리`:''}</span>`+(al.length?`<br><span class="amb">크기만 같은 부품 ${al.length}개</span>`:''):al.length?`<span class="amb">크기만 같은 부품 ${al.length}개</span>`:'<span class="none">이 부품을 쓰지 않음</span>':this.big?`부품 ${this.p.parts.length}개 가운데 공용 ${n}개`:`공용 ${n} / ${this.p.parts.length}개`)}
- pick(x,y){const A=this.A,V=this.p.V,T=this.p.T,a=(x-this.w/2)/this.k+dot(this.c,A.r),b=-(y-this.h/2)/this.k+dot(this.c,A.u);let best=-1e9,hit=null;
-  for(const q of this.p.parts){const B=corners(q.lo,q.hi),us=B.map(c=>dot(c,A.r)),vs=B.map(c=>dot(c,A.u));if(a<Math.min(...us)||a>Math.max(...us)||b<Math.min(...vs)||b>Math.max(...vs))continue;
-   for(let i=q.t[0];i<q.t[0]+q.t[1];i+=3){const P=[0,1,2].map(j=>{const o=T[i+j]*3,v=[V[o]*this.p.step,V[o+1]*this.p.step,V[o+2]*this.p.step];return[dot(v,A.r)-a,dot(v,A.u)-b,dot(v,A.f)]}),x01=P[0][0]*P[1][1]-P[1][0]*P[0][1],x12=P[1][0]*P[2][1]-P[2][0]*P[1][1],x20=P[2][0]*P[0][1]-P[0][0]*P[2][1],s=x01+x12+x20;if(!s||x01*s<0||x12*s<0||x20*s<0)continue;const z=(x12*P[0][2]+x20*P[1][2]+x01*P[2][2])/s;if(z>best){best=z;hit=q}}}
-  return hit}}
-const views=[new View($('#big'),true)];const extra=Math.min(3,D.prods.length-1);if(!extra){$('#small').remove();document.querySelector('main').style.gridTemplateRows='auto 1fr'}else $('#small').style.gridTemplateColumns=innerWidth>560?`repeat(${extra},minmax(0,1fr))`:'';
-for(let i=0;i<extra;i++){const e=document.createElement('div');e.className='view';$('#small').append(e);views.push(new View(e,false))}
-let due=0;const draw=()=>{due||(due=requestAnimationFrame(()=>{due=0;views.forEach(v=>v.draw())}))};
-function arrange(){const o=[main,...D.prods.keys()].filter((v,i,a)=>a.indexOf(v)===i);views.forEach((v,i)=>{v.load(D.prods[o[i]]);v.idx=o[i];v.zoom=1;v.pan=[0,0]});draw()}
-const pic=i=>`<img src="data:image/png;base64,${D.info[i].pic}" alt="">`;
-function choose(id,keep){sel=id;twins=id?Object.keys(D.info).filter(i=>i!==id&&D.info[i].dim===D.info[id].dim):[];if(!keep)near=-1;views.forEach(v=>{v.zoom=1;v.pan=[0,0]});document.querySelectorAll('.grid button').forEach(b=>{const y=b.dataset.id===id;b.classList.toggle('on',y);b.setAttribute('aria-pressed',y)});
- const e=$('#info');if(!id){e.innerHTML=`<h2>부품을 누르세요</h2><p style="margin-top:6px">색이 진할수록 여러 도면이 함께 쓰는 부품입니다.</p><p class="soft" style="margin-top:10px">3D를 끌면 돌아가고, 휠로 확대합니다. 제품들이 같은 방향으로 함께 돌아갑니다.</p>`;draw();return}
- const p=D.info[id],u=Object.entries(p.use);e.innerHTML=`<div class="row">${pic(id)}<div><h2>${esc(id)}</h2><p>${esc(p.spec)}</p></div></div><p class="soft">${esc(p.mach||'구멍 없음')} · ${esc(p.mat)}</p><p style="margin-top:6px">${u.length>1?`<b>도면 ${u.length}장</b>이 함께 씀: `:'<b>이 도면에만</b> 있음: '}${u.map(([c,n])=>`${esc(short(c))} ×${n}`).join(', ')}</p>${twins.length?`<div class="twin"><b>크기는 같은데 ID가 다른 부품</b>${twins.map(i=>`<button data-t="${esc(i)}">${esc(i)}</button> ${esc(D.info[i].mach||'구멍 없음')} · ${Object.entries(D.info[i].use).map(([c,n])=>`${esc(short(c))} ×${n}`).join(', ')}`).map(x=>`<p>${x}</p>`).join('')}</div>`:''}<div class="btns">${near<0?'<button data-a="near">붙은 자리 확대</button>':'<button data-a="next">다음 자리</button><button data-a="far">전체 보기</button>'}<button data-a="clear">선택 해제</button></div>`;
- e.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>choose(b.dataset.t));
- e.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;if(a==='clear')return choose(null);near=a==='near'?0:a==='next'?near+1:-1;choose(id,true);$('#info [data-a]').focus()});draw()}
-const ids=Object.keys(D.info).filter(i=>uses(i)>1);$('#list').innerHTML=[...new Set(ids.map(uses))].sort((a,b)=>b-a).map(n=>{const l=ids.filter(i=>uses(i)===n).sort();return l.length?`<h3><i style="background:var(--c${Math.min(4,n)})"></i>도면 ${n}장이 함께 쓰는 부품 ${l.length}종</h3><div class="grid">${l.map(i=>`<button data-id="${esc(i)}" title="${esc(D.info[i].spec)}">${pic(i)}${esc(i)}</button>`).join('')}</div>`:''}).join('')||'<p class="soft">다른 도면과 함께 쓰는 부품이 없습니다. 3D에서 부품을 누르면 정보를 볼 수 있습니다.</p>';
-$('#list').onclick=e=>{const b=e.target.closest('[data-id]');b&&choose(b.dataset.id===sel?null:b.dataset.id)};
-views.forEach((v,i)=>{let s=null,moved=0;const c=v.cv,at=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
- if(v.big){c.onpointerdown=e=>{s=[e.clientX,e.clientY];moved=0;c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(!s)return;const x=e.clientX-s[0],y=e.clientY-s[1];moved+=Math.abs(x)+Math.abs(y);s=[e.clientX,e.clientY];if(moved<4)return;if(e.shiftKey||e.buttons===4)v.pan=[v.pan[0]+x,v.pan[1]+y];else{yaw-=x*.008;pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+y*.008))}draw()};
-  c.onpointerup=e=>{if(s&&moved<4){const q=v.pick(...at(e));choose(q?q.id===sel?null:q.id:null)}s=null};c.onpointercancel=()=>s=null;
-  c.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=at(e),f=Math.exp(-e.deltaY*.0015),z=Math.max(.5,Math.min(60,v.zoom*f)),q=z/v.zoom;v.pan=[(x-v.w/2)*(1-q)+v.pan[0]*q,(y-v.h/2)*(1-q)+v.pan[1]*q];v.zoom=z;draw()},{passive:false})}
- else{c.onclick=e=>{const q=v.pick(...at(e));q&&choose(q.id)};v.el.querySelector('.swap').onclick=()=>{main=v.idx;arrange()}}});
-document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{[yaw,pitch]=CAM[b.dataset.cam];draw()});
-const by=f=>{const v=views[0];v.zoom=Math.max(.5,Math.min(60,v.zoom*f));v.pan=v.pan.map(x=>x*f);draw()};$('#in').onclick=()=>by(1.4);$('#out').onclick=()=>by(1/1.4);
-new ResizeObserver(draw).observe($('#app'));arrange();choose(null);window.shared3d={views,get selected(){return sel}}}
+const gc=document.createElement('canvas'),g=gc.getContext('webgl2',{antialias:true}),U={};
+if(g){const P=g.createProgram();for(const[t,s]of[[g.VERTEX_SHADER,VS],[g.FRAGMENT_SHADER,FS]]){const x=g.createShader(t);g.shaderSource(x,s);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(x));g.attachShader(P,x)}
+ g.linkProgram(P);g.useProgram(P);for(const n of['r','u','f','c','k','far','z','m','col','flat_','alpha'])U[n]=g.getUniformLocation(P,n);
+ g.enableVertexAttribArray(0);g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);g.depthFunc(g.LEQUAL);g.enable(g.POLYGON_OFFSET_FILL);g.polygonOffset(1,1);g.clearColor(1,1,1,1)}
+const upload=p=>{if(p.vb)return;const put=(t,a)=>{const b=g.createBuffer();g.bindBuffer(t,b);g.bufferData(t,a,g.STATIC_DRAW);return b};p.vb=put(g.ARRAY_BUFFER,p.V);p.eb=put(g.ARRAY_BUFFER,p.E);p.ib=put(g.ELEMENT_ARRAY_BUFFER,p.T)};
+// how the box lo..hi is seen in a view of w x h
+function frame(w,h,y,t,lo,hi,pad,zoom=1,pan=[0,0]){const A=axes(y,t),B=corners(lo,hi),us=B.map(b=>dot(b,A.r)),vs=B.map(b=>dot(b,A.u)),k=Math.min((w-pad)/span(us),(h-pad)/span(vs))*zoom,a=middle(us)-pan[0]/k,b=middle(vs)+pan[1]/k;
+ const c=[0,1,2].map(i=>A.r[i]*a+A.u[i]*b);return{A,k,c,w,h,xy:p=>{const d=p.map((v,i)=>v-c[i]);return[w/2+dot(d,A.r)*k,h/2-dot(d,A.u)*k]}}}
+function begin(p,F,W,H){upload(p);if(gc.width<W)gc.width=W;if(gc.height<H)gc.height=H;g.viewport(0,0,W,H);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.enable(g.DEPTH_TEST);
+ g.uniform3fv(U.r,F.A.r);g.uniform3fv(U.u,F.A.u);g.uniform3fv(U.f,F.A.f);g.uniform3fv(U.c,F.c);g.uniform2f(U.k,2*F.k/F.w,2*F.k/F.h);g.uniform1f(U.m,p.step);g.uniform1f(U.far,Math.hypot(...p.size)*1.2);g.uniform1f(U.alpha,1)}
+const bind=(p,lines)=>{g.bindBuffer(g.ARRAY_BUFFER,lines?p.eb:p.vb);g.vertexAttribPointer(0,3,g.SHORT,false,0,0);if(!lines)g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,p.ib);g.uniform1f(U.flat_,lines?1:0);g.uniform1f(U.z,lines?.00002:0)};
+const tri=(r,c)=>{g.uniform3fv(U.col,c);g.drawElements(g.TRIANGLES,r[1],g.UNSIGNED_INT,r[0]*4)},seg=(r,c)=>{g.uniform3fv(U.col,c);g.drawArrays(g.LINES,r[0],r[1])};
+function paint(cv,p,F,red,host,thin){const d=Math.min(devicePixelRatio||1,2),W=Math.round(F.w*d),H=Math.round(F.h*d);if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+ begin(p,F,W,H);bind(p);tri([0,p.T.length],PALE);if(host)tri(host.t,HOST);red.forEach(q=>tri(q.t,RED));
+ bind(p,1);g.uniform1f(U.alpha,thin);seg([0,p.E.length/3],LINE);if(host){g.uniform1f(U.alpha,1);seg(host.e,[.4,.46,.55])}
+ g.disable(g.DEPTH_TEST);bind(p);g.uniform1f(U.alpha,.3);red.forEach(q=>tri(q.t,RED)); // also through what is in front of them
+ g.enable(g.DEPTH_TEST);bind(p,1);g.uniform1f(U.alpha,1);red.forEach(q=>seg(q.e,DARK));
+ cv.getContext('2d').drawImage(gc,0,gc.height-H,W,H,0,0,W,H)}
+const around=q=>{const m=Math.max(30,.3*Math.min(400,Math.max(...q.hi.map((v,i)=>v-q.lo[i]))));return[q.lo.map(v=>v-m),q.hi.map(v=>v+m)]};
+// the side a place is looked at from: away from the part it is attached to, and where most of it is really seen
+function side(p,q){if(q.cam)return q.cam;let away=[0,0,0];
+ if(q.host){const{i,up}=contact(q,q.host);away[i]=up?1:-1}
+ const N=96,px=new Uint8Array(N*N*4);let best=-1;for(const t of[.62,-.62])for(const y of[-.55,.55,Math.PI+.55,Math.PI-.55]){const F=frame(N,N,y,t,q.lo,q.hi,6);begin(p,F,N,N);bind(p);g.uniform1f(U.flat_,1);tri([0,p.T.length],[0,0,1]);tri(q.t,[1,0,0]);
+  g.readPixels(0,0,N,N,g.RGBA,g.UNSIGNED_BYTE,px);let n=0;for(let i=0;i<px.length;i+=4)if(px[i]>128&&px[i+1]<128)n++;
+  n*=(dot(away,F.A.f)>0?1.35:1)*(t>0?1.15:1)*(y===-.55?1.25:1);if(n>best){best=n;q.cam=[y,t]}}
+ return q.cam}
+
+// ---- which part is under the pointer
+function hit(p,F,x,y,only){const A=F.A,V=p.V,T=p.T,m=p.step,a=(x-F.w/2)/F.k+dot(F.c,A.r),b=-(y-F.h/2)/F.k+dot(F.c,A.u);let best=-1e9,found=null;
+ for(const q of only||p.parts){const B=corners(q.lo,q.hi),us=B.map(c=>dot(c,A.r)),vs=B.map(c=>dot(c,A.u));if(a<Math.min(...us)||a>Math.max(...us)||b<Math.min(...vs)||b>Math.max(...vs))continue;
+  for(let i=q.t[0];i<q.t[0]+q.t[1];i+=3){const P=[0,1,2].map(j=>{const o=T[i+j]*3,v=[V[o]*m,V[o+1]*m,V[o+2]*m];return[dot(v,A.r)-a,dot(v,A.u)-b,dot(v,A.f)]}),x01=P[0][0]*P[1][1]-P[1][0]*P[0][1],x12=P[1][0]*P[2][1]-P[2][0]*P[1][1],x20=P[2][0]*P[0][1]-P[0][0]*P[2][1],s=x01+x12+x20;if(!s||x01*s<0||x12*s<0||x20*s<0)continue;const z=(x12*P[0][2]+x20*P[1][2]+x01*P[2][2])/s;if(z>best){best=z;found=q}}}
+ return found}
+const onScreen=(q,F)=>{const b=corners(q.lo,q.hi).map(F.xy);return Math.max(span(b.map(v=>v[0])),span(b.map(v=>v[1])))};
+const label=q=>q.name?`${esc(q.name)}(${esc(q.id)})`:esc(q.id);
+// the axis along which two touching boxes overlap least, the side of `o` that `q` is on, and that overlap
+function contact(q,o){const gap=[0,1,2].map(i=>Math.min(q.hi[i],o.hi[i])-Math.max(q.lo[i],o.lo[i])),i=gap.indexOf(Math.min(...gap));return{i,up:q.c[i]>o.c[i],deep:gap[i]>Math.max(2,(q.hi[i]-q.lo[i])/2)}}
+// where on the part it is attached to: which face, and how far from the nearest ends of that face
+const FACE=[['왼쪽 면','오른쪽 면'],['앞면','뒷면'],['아랫면','윗면']],END=[['왼쪽','오른쪽'],['앞쪽','뒤쪽'],['아래쪽','위쪽']];
+function spot(q,p){const o=q.host,on=p.parts.filter(x=>x.host===q).length;if(!o)return on?`이 부품에 다른 부품 ${on}개가 붙음`:'맞닿은 부품을 찾지 못함';const{i,up,deep}=contact(q,o),mm=v=>`${+v.toFixed(1)} mm`;if(deep)return`${label(o)}에 붙음`;
+ return[`${label(o)} <b>${FACE[i][+up]}</b>에 붙음`,...[0,1,2].filter(j=>j!==i).map(j=>{const a=q.lo[j]-o.lo[j],b=o.hi[j]-q.hi[j],e=END[j][+(b<a)],d=Math.min(a,b);
+  if(Math.abs(a-b)<.3)return Math.abs(a)<.3?`${END[j].join('·')} 끝까지 꽉 참`:a>0?`${END[j].join('·')} 가운데(양 끝에서 ${mm(a)})`:`${END[j].join('·')} 끝 밖으로 ${mm(-a)}씩`;
+  return d<-.3?`${e} 끝 밖으로 ${mm(-d)}`:d<.3?`${e} 끝에 맞춤`:`${e} 끝에서 ${mm(d)}`})].join(' · ')}
+
+class Card{
+ constructor(p,id){this.p=p;this.at=0;this.zoom=1;this.pan=[0,0];this.places=p.parts.filter(q=>q.id===id).sort((a,b)=>Math.round((a.c[0]-b.c[0])/60)||a.c[1]-b.c[1]||a.c[2]-b.c[2]);
+  const n=this.places.length,hosts=new Map();this.places.forEach(q=>q.host&&hosts.set(q.on,[q.host,(hosts.get(q.on)||[0,0])[1]+1]));const h=[...hosts.values()].sort((a,b)=>b[1]-a[1]);
+  const e=this.el=document.createElement('section');e.className='card';e.dataset.code=p.code;e.setAttribute('aria-label',`${p.code} ${p.name}`);
+  e.innerHTML=`<header><span class="n">${D.info[id].use[p.code]||n}개 사용</span><b>${esc(short(p.code))}</b> ${esc(p.name)}${p.turned?'<p class="soft">비교하기 쉽게 돌려 놓음 · 부품 이름의 좌/우, 상/하는 도면 기준</p>':''}${n>1&&h.length?`<p class="soft">붙은 곳: ${h.slice(0,3).map(([q,c])=>`${label(q)} ×${c}`).join(', ')}${h.length>3?` 외 ${h.length-3}종`:''}</p>`:''}</header><div class="body"><div class="view whole"><canvas tabindex="0" role="img" aria-label="${esc(short(p.code))} 전체. 방향키로 돌리고 + − 로 확대"></canvas><svg aria-hidden="true"></svg></div><div class="view near"><canvas role="img" aria-label="붙은 자리 확대"></canvas></div><div class="step">${n>1?'<button data-step="-1" aria-label="이전 자리">‹</button>':''}<b></b>${n>1?'<button data-step="1" aria-label="다음 자리">›</button>':''}<span aria-live="polite"></span></div></div>`;
+  [this.whole,this.close]=e.querySelectorAll('canvas');this.svg=e.querySelector('svg');e.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>this.go(this.at+ +b.dataset.step));this.pointer()}
+ go(i){const n=this.places.length;this.at=(i+n)%n;this.text();draw()}
+ text(){const q=this.places[this.at],n=this.places.length;this.el.querySelector('.step>b').textContent=n>1?`${this.at+1} / ${n}`:'';this.el.querySelector('.step span').innerHTML=(q.name?`<b>${esc(q.name)}</b>: `:'')+spot(q,this.p)}
+ draw(){const b=this.el.getBoundingClientRect();if(b.bottom<0||b.top>innerHeight||!this.whole.clientWidth)return;const p=this.p,s=p.size.map(v=>v/2),q=this.places[this.at];
+  const F=this.F=frame(this.whole.clientWidth,this.whole.clientHeight,yaw,pitch,s.map(v=>-v),s,44,this.zoom,this.pan);paint(this.whole,p,F,this.places,null,.6);
+  const G=this.G=frame(this.close.clientWidth,this.close.clientHeight,...side(p,q),...around(q),4);paint(this.close,p,G,[q],q.host,1);
+  // rings where the part is too small to notice; the place shown in the close-up has a heavy ring and its number
+  const R=this.places.length>12&&F.w<420?4.5:7;this.svg.innerHTML=this.places.filter(o=>o!==q&&onScreen(o,F)<R*2).map(o=>{const[x,y]=F.xy(o.c);return`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${R}" fill="none" stroke="#c1121f" stroke-width="${R/5}"/>`}).join('')+(()=>{const[x,y]=F.xy(q.c),big=onScreen(q,F)>46,t=String(this.at+1),w=12+t.length*8,X=big?x:x+(x>F.w-60?-1:1)*(14+w/2),Y=big?y:y+(y<24?12:-12);
+   return(big?'':`<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="#fff" stroke-width="6"/><circle cx="${x}" cy="${y}" r="13" fill="none" stroke="#10131a" stroke-width="2.8"/>`)+(this.places.length>1?`<rect x="${X-w/2}" y="${Y-10}" width="${w}" height="20" rx="4" fill="#10131a" stroke="#fff"/><text x="${X}" y="${Y+5}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">${t}</text>`:'')})()}
+ click(F,x,y,ring){if(ring){let near=null,d=11;for(const q of this.places){const[a,b]=F.xy(q.c),e=Math.hypot(a-x,b-y);if(e<d&&onScreen(q,F)<22){d=e;near=q}}if(near)return this.go(this.places.indexOf(near))}
+  const front=hit(this.p,F,x,y),under=front&&front.id!==sel?hit(this.p,F,x,y,this.places):front;if(!front)return; // a red part shows through a larger one in front of it
+  const q=under&&onScreen(under,F)<onScreen(front,F)?under:front;if(q.id===sel)this.go(this.places.indexOf(q));else choose(q.id)}
+ scale(f,x=this.F.w/2,y=this.F.h/2){const z=Math.max(.5,Math.min(60,this.zoom*f)),q=z/this.zoom,F=this.F;this.pan=[(x-F.w/2)*(1-q)+this.pan[0]*q,(y-F.h/2)*(1-q)+this.pan[1]*q];this.zoom=z;draw()}
+ pointer(){const c=this.whole,at=e=>{const r=e.target.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};let s=null,moved=0,active=false;
+  c.onpointerdown=e=>{s=[e.clientX,e.clientY];moved=0;c.setPointerCapture(e.pointerId)};c.onpointercancel=()=>s=null;c.onpointerleave=()=>active=false;
+  c.onpointermove=e=>{if(!s)return;const x=e.clientX-s[0],y=e.clientY-s[1];moved+=Math.abs(x)+Math.abs(y);if(moved<4)return;s=[e.clientX,e.clientY];if(e.shiftKey||e.buttons===4){this.pan=[this.pan[0]+x,this.pan[1]+y];draw()}else turn(-x*.008,y*.008)};
+  c.onpointerup=e=>{if(!s)return;s=null;active=true;if(moved<4)this.click(this.F,...at(e),true)};
+  c.addEventListener('wheel',e=>{if(!active&&!e.ctrlKey)return;e.preventDefault();this.scale(Math.exp(-e.deltaY*.0015),...at(e))},{passive:false});
+  c.onkeydown=e=>{const k={ArrowLeft:[.15,0],ArrowRight:[-.15,0],ArrowUp:[0,-.15],ArrowDown:[0,.15]}[e.key];if(k)turn(...k);else if(e.key==='+'||e.key==='=')this.scale(1.3);else if(e.key==='-')this.scale(1/1.3);else return;e.preventDefault()};
+  this.close.onclick=e=>this.click(this.G,...at(e))}
+}
+let due=0;const draw=()=>{due||(due=requestAnimationFrame(()=>{due=0;if(g)cards.forEach(c=>c.draw())}))};
+const turn=(a,b)=>{yaw+=a;pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+b));draw()};
+
+// ---- list and selected part
+const pic=i=>`data:image/png;base64,${D.info[i].pic}`,shared=Object.keys(D.info).filter(i=>uses(i)>1).sort((a,b)=>uses(b)-uses(a)||(a<b?-1:1));
+function list(){const w=$('#find').value.toLowerCase().split(/\s+/).filter(Boolean),l=shared.filter(i=>{const t=[i,D.info[i].spec,D.info[i].mach,D.info[i].mat].join(' ').toLowerCase();return w.every(x=>t.includes(x))});
+ $('#list').innerHTML=[...new Set(l.map(uses))].map(n=>{const k=l.filter(i=>uses(i)===n);return`<h3>도면 ${n}장이 함께 쓰는 부품 ${k.length}종</h3>${k.map(i=>`<button data-id="${esc(i)}"><img src="${pic(i)}" alt=""><span><b>${esc(i)}</b><span>${esc(D.info[i].spec)}</span></span></button>`).join('')}`}).join('')||`<p class="soft" style="margin-top:12px">${shared.length?'찾는 부품이 없습니다.':'여러 도면이 함께 쓰는 부품이 아직 없습니다.'}</p>`;mark()}
+const mark=()=>document.querySelectorAll('#list [data-id]').forEach(b=>{const y=b.dataset.id===sel;b.classList.toggle('on',y);b.setAttribute('aria-pressed',y);if(y){const l=$('#list'),d=b.offsetTop-l.offsetTop;if(d<l.scrollTop||d+b.offsetHeight>l.scrollTop+l.clientHeight)l.scrollTop=d-l.clientHeight/2}});
+function choose(id){sel=id;mark();const i=D.info[id],u=Object.entries(i.use).sort((a,b)=>b[1]-a[1]),sum=u.reduce((s,x)=>s+x[1],0),twins=Object.keys(D.info).filter(o=>o!==id&&D.info[o].dim===i.dim).sort();
+ $('#pic').src=pic(id);$('#info').innerHTML=`<h2>${esc(id)}<span>${esc(i.spec)}</span></h2><p class="soft">${esc(made(id))} · ${esc(i.mat)}</p><p class="sum">${u.length>1?`제품 <b>${u.length}종</b>에서 모두 <b>${sum}개</b> 사용`:`이 제품에서만 <b>${sum}개</b> 사용`}</p>`;
+ $('#twins').innerHTML=twins.length?`<b>크기는 같은데 ID가 다른 부품</b> ${twins.map(o=>`<span><button data-t="${esc(o)}">${esc(o)}</button>${esc(made(o))} · ${Object.entries(D.info[o].use).map(([c,n])=>`${esc(short(c))} ×${n}`).join(', ')}</span>`).join('')}`:'';
+ const box=$('#cards');box.innerHTML='';cards=[];for(const[c,n]of u){const p=D.prods.find(q=>q.code===c);if(p&&p.parts.some(q=>q.id===id)){const k=new Card(p,id);cards.push(k);box.append(k.el);k.text()}else box.insertAdjacentHTML('beforeend',`<section class="card gone" data-code="${esc(c)}"><p><b>${esc(short(c))}</b> · ${n}개 사용 · 3D 없음</p></section>`)}
+ box.className=u.length<2?'one few':u.length<3?'few':'';box.scrollTop=0;if(!g)box.innerHTML='<section class="card gone">이 브라우저에서는 3D를 볼 수 없습니다. Chrome이나 Edge로 여세요.</section>';draw()}
+$('#list').onclick=e=>{const b=e.target.closest('[data-id]');b&&choose(b.dataset.id)};$('#twins').onclick=e=>{const b=e.target.closest('[data-t]');if(b){choose(b.dataset.t);$('#info').focus()}};$('#find').oninput=list;
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{[yaw,pitch]=CAM[b.dataset.cam];cards.forEach(c=>{c.zoom=1;c.pan=[0,0]});draw()});
+$('#cards').onscroll=draw;addEventListener('scroll',draw);new ResizeObserver(draw).observe($('#cards'));
+list();if(shared.length)choose(shared[0]);else{$('#head').hidden=true;$('#head').style.display='none'}
+window.shared3d={get selected(){return sel},get cards(){return cards}}}
 </script></body></html>
