@@ -6,6 +6,7 @@ and that the checks can measure against.
 
 import re
 from collections import defaultdict
+from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -21,10 +22,21 @@ NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")
 PT_PER_MM = 72 / 25.4
 
 
-def _bezier(p0, p1, p2, p3, n=8):
+@lru_cache
+def _basis(n):
     t = np.linspace(0, 1, n + 1)[:, None]
-    pts = (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t**2 * p2 + t**3 * p3
-    return [tuple(a) + tuple(b) for a, b in zip(pts[:-1], pts[1:])]
+    return (1 - t) ** 3, 3 * (1 - t) ** 2 * t, 3 * (1 - t) * t**2, t**3
+
+
+def _bezier(items, n=8):
+    """Points on every curve item of a path: array [curve, n + 1, 2]."""
+    p = np.array([i[1:5] for i in items], float)[:, :, None]
+    a, b, c, d = _basis(n)
+    return a * p[:, 0] + b * p[:, 1] + c * p[:, 2] + d * p[:, 3]
+
+
+def _dashed(path):
+    return bool(re.search(r"\[\s*[\d.]", str(path.get("dashes") or "")))
 
 
 def _off_circle(p, tol=0.6, rel=0.03):
@@ -38,72 +50,77 @@ def _off_circle(p, tol=0.6, rel=0.03):
     return bool(err.max() > max(tol, rel * r))
 
 
-def segments(page):
+def segments(drawings):
     """Every stroked piece as (x0, y0, x1, y1, width, dashed, curve, freehand).
 
     `curve` is the size (pt) of a path made of curves only, such as a circle or one of its arcs, else 0.
     Small circles are tapped or bolt holes that the model leaves out. `freehand` marks curve-only paths
     that are not circular: break lines and the boundaries of detail views, which no part can explain.
+    `drawings` is page.get_cdrawings(): plain tuples, much faster than the objects of get_drawings().
     """
-    out = []
-    for d in page.get_drawings():
+    out, count, style = [], [], []
+    for d in drawings:
         if d.get("type") == "f" or d.get("width") is None and d.get("type") != "s":
             continue
-        width = float(d.get("width") or 0)
-        dashes = str(d.get("dashes") or "")
-        dashed = bool(re.search(r"\[\s*[\d.]", dashes))
-        rect = d.get("rect")
-        curve = max(rect.width, rect.height) if rect is not None and all(i[0] == "c" for i in d["items"]) else 0.0
-        start = len(out)
-        for item in d["items"]:
-            kind = item[0]
-            pieces = []
-            if kind == "l":
-                pieces = [(item[1].x, item[1].y, item[2].x, item[2].y)]
-            elif kind == "c":
-                pts = [np.array([p.x, p.y]) for p in item[1:5]]
-                pieces = _bezier(*pts)
-            elif kind == "re":
-                r = item[1]
-                c = [(r.x0, r.y0), (r.x1, r.y0), (r.x1, r.y1), (r.x0, r.y1)]
-                pieces = [c[i] + c[(i + 1) % 4] for i in range(4)]
-            elif kind == "qu":
-                q = item[1]
-                c = [(q.ul.x, q.ul.y), (q.ur.x, q.ur.y), (q.lr.x, q.lr.y), (q.ll.x, q.ll.y)]
-                pieces = [c[i] + c[(i + 1) % 4] for i in range(4)]
-            out.extend([*p, width, dashed, curve, 0.0] for p in pieces)
-        if curve > 0:
-            pts = [r[:2] for r in out[start:]] + [out[-1][2:4]] if len(out) > start else []
-            if _off_circle(np.array(pts, float)):
-                for row in out[start:]:
-                    row[7] = 1.0
-    seg = np.array(out, float).reshape(-1, 8)
+        items, rect = d["items"], d.get("rect")
+        curve, freehand, start = 0.0, 0.0, len(out)
+        if all(i[0] == "c" for i in items):
+            if rect is not None:
+                curve = max(rect[2] - rect[0], rect[3] - rect[1], 0.0)
+            if items:
+                pts = _bezier(items)
+                out.extend(np.concatenate([pts[:, :-1], pts[:, 1:]], axis=2).reshape(-1, 4).tolist())
+                if curve > 0 and _off_circle(np.vstack([pts[:, :-1].reshape(-1, 2), pts[-1, -1:]])):
+                    freehand = 1.0
+        else:
+            for item in items:
+                kind = item[0]
+                if kind == "l":
+                    out.append(item[1] + item[2])
+                    continue
+                if kind == "c":
+                    pts = _bezier([item])[0]
+                    out.extend(np.hstack([pts[:-1], pts[1:]]).tolist())
+                    continue
+                if kind == "re":
+                    x0, y0, x1, y1 = item[1]
+                    x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+                    c = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+                elif kind == "qu":
+                    ul, ur, ll, lr = item[1]
+                    c = [ul, ur, lr, ll]
+                else:
+                    continue
+                out.extend(c[i] + c[(i + 1) % 4] for i in range(4))
+        count.append(len(out) - start)
+        style.append((float(d.get("width") or 0), _dashed(d), curve, freehand))
+    seg = np.hstack([np.array(out, float).reshape(-1, 4),
+                     np.repeat(np.array(style, float).reshape(-1, 4), np.array(count, int), axis=0)])
     _mark_freehand_chains(seg)
     return seg
 
 
-def circles(page):
+def circles(drawings):
     """Circles and arcs drawn as curve-only paths: rows (cx, cy, r, width, dashed, sweep°), page pt.
 
     Exact from the vector data. A hole is a full solid circle; a tapped hole also has a thin, partial
     concentric arc (the thread) a little larger."""
     rows = []
-    for d in page.get_drawings():
+    for d in drawings:
         items = d["items"]
         if d.get("type") == "f" or not items or not all(i[0] == "c" for i in items):
             continue
-        pts = np.array([s[:2] for i in items for s in _bezier(*[np.array([p.x, p.y]) for p in i[1:5]], n=4)]
-                       + [(items[-1][4].x, items[-1][4].y)], float)
+        pts = _bezier(items, n=4)
+        pts = np.vstack([pts[:, :-1].reshape(-1, 2), pts[-1, -1:]])
         a = np.column_stack([2 * pts, np.ones(len(pts))])
         sol, *_ = np.linalg.lstsq(a, (pts ** 2).sum(axis=1), rcond=None)
         r = float(np.sqrt(max(sol[2] + sol[0] ** 2 + sol[1] ** 2, 1e-9)))
         if np.abs(np.hypot(pts[:, 0] - sol[0], pts[:, 1] - sol[1]) - r).max() > max(0.05, 0.03 * r):
             continue
-        ends = np.array([(i[1].x, i[1].y) for i in items] + [(items[-1][4].x, items[-1][4].y)], float)
+        ends = np.array([i[1] for i in items] + [items[-1][4]], float)
         sweep = abs(np.degrees(np.unwrap(np.arctan2(ends[:, 1] - sol[1], ends[:, 0] - sol[0])))[-1]
                     - np.degrees(np.arctan2(ends[0, 1] - sol[1], ends[0, 0] - sol[0])))
-        dashes = str(d.get("dashes") or "")
-        rows.append((sol[0], sol[1], r, float(d.get("width") or 0), float(bool(re.search(r"\[\s*[\d.]", dashes))),
+        rows.append((sol[0], sol[1], r, float(d.get("width") or 0), float(_dashed(d)),
                      min(float(sweep), 360.0)))
     return np.array(rows, float).reshape(-1, 6)
 
@@ -122,44 +139,46 @@ def _mark_freehand_chains(seg, short=30.0, long=80.0):
     oblique = (angle > 0.5) & (angle < 89.5)  # CAD edges are exactly square; a curve's pieces are not
     plain = (seg[:, 5] == 0) & (seg[:, 6] == 0) & (length > 0.05)
 
-    def key(x, y):
-        return round(x * 2), round(y * 2)
+    grid = np.rint(seg[:, :4] * 2).astype(int)
+    at = list(zip(zip(grid[:, 0].tolist(), grid[:, 1].tolist()), zip(grid[:, 2].tolist(), grid[:, 3].tolist())))
+    size, slanted, pen = length.tolist(), oblique.tolist(), seg[:, 4].tolist()  # plain values: quick to index
 
-    near = defaultdict(list)
-    for i in np.flatnonzero(plain & (length < long)):
-        for x, y in ((seg[i, 0], seg[i, 1]), (seg[i, 2], seg[i, 3])):
-            near[key(x, y)].append(i)
+    stroke = plain & (length >= short) & (length < long)
+    near = {k: [] for i in np.flatnonzero(stroke).tolist() for k in at[i]}
+    for i in np.flatnonzero(plain & (length < long)).tolist():
+        for k in at[i]:
+            if k in near:
+                near[k].append(i)
 
     def smooth(i, j):  # the two strokes turn by less than 35 degrees where they meet
         d, e = seg[i, 2:4] - seg[i, 0:2], seg[j, 2:4] - seg[j, 0:2]
         return abs(d @ e) / (length[i] * length[j]) > np.cos(np.radians(35))
 
-    def runs_on(x, y, i):
-        others = [j for j in near[key(x, y)] if j != i and abs(seg[j, 4] - seg[i, 4]) < 0.01]
-        if oblique[i]:
-            return bool(others) and all(oblique[j] or smooth(i, j) for j in others)
-        return any(oblique[j] for j in others) and all(smooth(i, j) for j in others)
+    def runs_on(k, i):
+        others = [j for j in near[k] if j != i and abs(pen[j] - pen[i]) < 0.01]
+        if slanted[i]:
+            return bool(others) and all(slanted[j] or smooth(i, j) for j in others)
+        return any(slanted[j] for j in others) and all(smooth(i, j) for j in others)
 
-    stroke = plain & (length >= short) & (length < long)
-    for i in np.flatnonzero(stroke):
-        stroke[i] = runs_on(seg[i, 0], seg[i, 1], i) and runs_on(seg[i, 2], seg[i, 3], i)
-    cand = np.flatnonzero(plain & ((length < short) | stroke))
-    if not len(cand):
+    for i in np.flatnonzero(stroke).tolist():
+        stroke[i] = runs_on(at[i][0], i) and runs_on(at[i][1], i)
+    cand = np.flatnonzero(plain & ((length < short) | stroke)).tolist()
+    if not cand:
         return
     ends = defaultdict(list)
     for i in cand:
-        for x, y in ((seg[i, 0], seg[i, 1]), (seg[i, 2], seg[i, 3])):
-            ends[key(x, y)].append(i)
+        for k in at[i]:
+            ends[k].append(i)
 
-    def bent(x, y, i):  # an oblique piece of the same weight meets this end
-        return any(oblique[j] and abs(seg[j, 4] - seg[i, 4]) < 0.01 for j in ends[key(x, y)] if j != i)
+    def bent(k, i):  # an oblique piece of the same weight meets this end
+        return any(slanted[j] and abs(pen[j] - pen[i]) < 0.01 for j in ends[k] if j != i)
 
     # The chain is the curve's own pieces: its oblique pieces, and an upright piece only where it sits
     # between two bends (where the curve turns vertical or flat). Straight edges that meet it stay out,
     # so in a small detail the boundary is not lumped together with the part it surrounds.
-    member = {i for i in cand if oblique[i] or stroke[i]
-              or (length[i] < 4 and (bent(seg[i, 0], seg[i, 1], i) or bent(seg[i, 2], seg[i, 3], i)))
-              or (bent(seg[i, 0], seg[i, 1], i) and bent(seg[i, 2], seg[i, 3], i))}
+    member = {i for i in cand if slanted[i] or stroke[i]
+              or (size[i] < 4 and (bent(at[i][0], i) or bent(at[i][1], i)))
+              or (bent(at[i][0], i) and bent(at[i][1], i))}
     link = {i: i for i in member}
 
     def root(i):
@@ -168,10 +187,10 @@ def _mark_freehand_chains(seg, short=30.0, long=80.0):
             i = link[i]
         return i
 
-    for at in ends.values():  # one line weight per chain, so hatching never joins an edge to a break line
-        at = [i for i in at if i in member]
-        for j in at[1:]:
-            same = [k for k in at if abs(seg[k, 4] - seg[j, 4]) < 0.01]
+    for met in ends.values():  # one line weight per chain, so hatching never joins an edge to a break line
+        met = [i for i in met if i in member]
+        for j in met[1:]:
+            same = [k for k in met if abs(pen[k] - pen[j]) < 0.01]
             if same[0] != j:
                 link[root(j)] = root(same[0])
     groups = defaultdict(list)
@@ -320,22 +339,26 @@ def views(seg, width, frame, blocked, page_size):
     w, h = page_size
     mask = np.zeros((int(h) + 1, int(w) + 1), np.uint8)
     pen = seg[(seg[:, 4] >= 0.75 * width - 1e-6) & (seg[:, 5] == 0)] if width > 0 else seg[seg[:, 5] == 0]
-    keep = []
-    for x0, y0, x1, y1, *_ in pen:
-        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-        if not _inside(mx, my, frame) or any(_inside(mx, my, b) for b in blocked):
-            continue
-        keep.append((x0, y0, x1, y1))
-        cv2.line(mask, (int(x0), int(y0)), (int(x1), int(y1)), 255, 1)
+    mx, my = (pen[:, 0] + pen[:, 2]) / 2, (pen[:, 1] + pen[:, 3]) / 2
+
+    def within(b):
+        return (b[0] <= mx) & (mx <= b[2]) & (b[1] <= my) & (my <= b[3])
+
+    ok = within(frame)
+    for b in blocked:
+        ok &= ~within(b)
+    keep = pen[ok, :4]
+    for x0, y0, x1, y1 in keep.astype(int).tolist():
+        cv2.line(mask, (x0, y0), (x1, y1), 255, 1)
     grown = cv2.dilate(mask, np.ones((13, 13), np.uint8))
     n, labels, stats, _ = cv2.connectedComponentsWithStats(grown)
+    drawn = np.bincount(labels[mask > 0], minlength=n)
     found = []
     for i in range(1, n):
         x, y, bw, bh, area = stats[i]
         if bw < 25 or bh < 25:
             continue
-        inner = labels[mask > 0] == i
-        if inner.sum() < 40:
+        if drawn[i] < 40:
             continue
         found.append([float(x + 6), float(y + 6), float(x + bw - 6), float(y + bh - 6)])
     # A group lying inside a bigger one (circles inside a plate) is part of that view.
@@ -348,7 +371,7 @@ def views(seg, width, frame, blocked, page_size):
             continue
         merged.append(b)
     merged.sort(key=lambda b: (round(b[1] / 60), b[0]))
-    return merged, np.array(keep, float).reshape(-1, 4)
+    return merged, keep
 
 
 def read(pdf_path):
@@ -357,7 +380,8 @@ def read(pdf_path):
     with fitz.open(pdf_path) as doc:
         for index, page in enumerate(doc):
             w, h = page.rect.width, page.rect.height
-            seg = segments(page)
+            drawings = page.get_cdrawings()
+            seg = segments(drawings)
             tx = texts(page)
             width = outline_width(seg)
             frame = _frame(seg, w, h) if len(seg) else [0, 0, w, h]
@@ -365,7 +389,7 @@ def read(pdf_path):
             boxes, outline = views(seg, width, frame, blocked, (w, h))
             title = parse_title(tx)
             pages.append({"index": index, "size": [w, h], "rotation": page.rotation, "segments": seg,
-                          "circles": circles(page),
+                          "circles": circles(drawings),
                           "outline": outline, "pen": width, "texts": tx, "frame": frame,
                           "blocked": blocked, "view_boxes": boxes, "title": title})
     return pages
