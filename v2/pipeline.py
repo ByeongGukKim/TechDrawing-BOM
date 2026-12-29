@@ -124,12 +124,12 @@ def _rounds(code, files, description, pages, plain, cfg, hint, answer_file, fold
         report, shapes = verify.run(answer, description, pages, cfg)
         # Once the views are placed, parts go onto the drawn lines and small holes come from the drawn circles;
         # then check again.
-        answer, moved = snap.snap(answer, report, description, pages)
+        answer, moved, resized = snap.snap(answer, report, description, pages)
         answer, drilled, hole_warnings = holes.add(answer, description, pages, report, cfg)
-        if drilled or moved:
+        if drilled or moved or resized:
             report, shapes = verify.run(answer, description, pages, cfg)
         report["warnings"] = report.get("warnings", []) + hole_warnings
-        report["holes_added"], report["moved_mm"] = drilled, moved
+        report["holes_added"], report["moved_mm"], report["resized_mm"] = drilled, moved, resized
         (folder / f"model_round{n}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1), encoding="utf8")
         report["usage"] = usage
         (folder / f"verify_round{n}.json").write_text(json.dumps(clean(report), ensure_ascii=False, indent=1),
