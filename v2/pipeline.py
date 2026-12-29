@@ -28,6 +28,7 @@ import identity
 import library
 import model3d
 import outputs
+import snap
 import verify
 
 
@@ -121,12 +122,14 @@ def _rounds(code, files, description, pages, plain, cfg, hint, answer_file, fold
         (folder / f"ai_round{n}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1), encoding="utf8")
         progress(lo + (hi - lo) * (n - 0.4) / rounds, f"{code} · 코드 검증 {n}회차")
         report, shapes = verify.run(answer, description, pages, cfg)
-        # Small holes come from the drawing's circles once the views are placed; then check again.
+        # Once the views are placed, parts go onto the drawn lines and small holes come from the drawn circles;
+        # then check again.
+        answer, moved = snap.snap(answer, report, description, pages)
         answer, drilled, hole_warnings = holes.add(answer, description, pages, report, cfg)
-        if drilled:
+        if drilled or moved:
             report, shapes = verify.run(answer, description, pages, cfg)
         report["warnings"] = report.get("warnings", []) + hole_warnings
-        report["holes_added"] = drilled
+        report["holes_added"], report["moved_mm"] = drilled, moved
         (folder / f"model_round{n}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1), encoding="utf8")
         report["usage"] = usage
         (folder / f"verify_round{n}.json").write_text(json.dumps(clean(report), ensure_ascii=False, indent=1),
