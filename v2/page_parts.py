@@ -13,6 +13,7 @@ import identity
 import library
 import model3d
 import outputs
+import shared3d
 
 st.title("부품 목록")
 st.caption("도면마다 가장 최신 분석의 BOM을 모으고, 3D 형상·치수·구멍·재질이 모두 같은 부품에 같은 ID를 붙입니다. "
@@ -47,13 +48,18 @@ def viewer(uid, title):
     return outputs.viewer(records, title, "부품 1개").decode("utf8")
 
 
+@st.cache_data(show_spinner="제품 3D를 만드는 중입니다. 도면 한 장에 몇 초 걸립니다.", max_entries=30)
+def product(code, run):
+    return shared3d.product(code, run)
+
+
 a, b, c, d = st.columns([1, 1, 1, 1])
 a.metric("도면", f"{len(drawings)}장")
 b.metric("부품 ID", f"{len(entries)}종")
 c.metric("2장 이상에서 쓰는 부품", f"{sum(len(e['drawings']) > 1 for e in entries)}종")
 d.download_button("엑셀로 받기", library.workbook, "부품목록.xlsx", width="stretch", on_click="ignore")
 
-tab_parts, tab_bom = st.tabs(["부품별", "도면별 BOM"])
+tab_parts, tab_shared, tab_bom = st.tabs(["부품별", "공용 부품 3D", "도면별 BOM"], on_change="rerun", key="parts_tab")
 
 with tab_parts:
     left, middle, right = st.columns([2, 2, 1.3], vertical_alignment="bottom")
@@ -123,6 +129,29 @@ with tab_parts:
             uses = [r for r in library.bom() if r["부품 ID"] == pick["id"]]
             st.dataframe(pd.DataFrame(uses, columns=["도면번호", "부품명", "수량(1개당)", "총수량", "확신", "구성 id", "재질 표기", "비고"]),
                          hide_index=True, width="stretch")
+
+# The 3D of whole products takes seconds, so it is made only while its tab is open.
+if tab_shared.open:
+    with tab_shared:
+        st.caption("부품을 누르면 그 부품을 쓰는 모든 제품에서 붙은 자리가 빨갛게 켜집니다. "
+                   "주황색은 크기는 같은데 구멍이나 모양이 달라 ID가 다른 부품입니다.")
+        common = {d["code"]: sum(d["code"] in e["drawings"] and len(e["drawings"]) > 1 for e in entries) for d in drawings}
+        title = {d["code"]: f"{d['code']} · {d['name']} · 공용 부품 {common[d['code']]}종" for d in drawings}
+        base = st.selectbox("기준 도면", sorted(title, key=lambda c: (-common[c], c)), format_func=title.get)
+        others = shared3d.partners(base, entries)
+        st.caption("함께 비교: " + ", ".join(f"{short(c)} (같은 부품 {n}종)" for c, n in others) if others
+                   else "이 도면과 부품을 함께 쓰는 도면이 없습니다.")
+        runs = {d["code"]: d["run"] for d in drawings}
+        products, lost = [], []
+        for c in [base, *(c for c, _ in others)]:
+            try:
+                products.append(product(c, runs[c]))
+            except (OSError, ValueError, KeyError):
+                lost.append(c)
+        if lost:
+            st.warning(f"분석 결과 폴더가 없거나 읽을 수 없어 3D를 만들지 못했습니다: {', '.join(lost)}")
+        if products:
+            st.iframe(shared3d.page(products, entries, drawings), height=780)
 
 with tab_bom:
     of = {d["code"]: d for d in drawings}

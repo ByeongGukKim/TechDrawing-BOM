@@ -161,6 +161,28 @@ def mesh(shape):
     return np.round(verts, 3), indices
 
 
+def edges(shape, steps=16):
+    """End points of the edge strokes, two rows per stroke, without the seams of cylinders."""
+    lines, seams = {}, set()
+    faces = TopExp_Explorer(shape, TopAbs_FACE)
+    while faces.More():
+        face = TopoDS.Face_s(faces.Current())
+        found = TopExp_Explorer(face, TopAbs_EDGE)
+        while found.More():
+            edge = TopoDS.Edge_s(found.Current())
+            curve = BRepAdaptor_Curve(edge)
+            n = 1 if curve.GetType() == GeomAbs_Line else steps
+            p = np.array([curve.Value(t).Coord() for t in np.linspace(curve.FirstParameter(), curve.LastParameter(), n + 1)])
+            key = tuple(np.round([*p.min(axis=0), *p.max(axis=0)], 1))  # every edge comes up once per face
+            lines[key] = p
+            if BRep_Tool.IsClosed_s(edge, face):
+                seams.add(key)
+            found.Next()
+        faces.Next()
+    kept = [np.stack([p[:-1], p[1:]], axis=1).reshape(-1, 3) for key, p in lines.items() if key not in seams]
+    return np.concatenate(kept) if kept else np.zeros((0, 3))
+
+
 def step(shapes):
     compound = TopoDS_Compound()
     builder = BRep_Builder()
