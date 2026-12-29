@@ -268,19 +268,22 @@ def outline_width(seg):
 
 
 def _frame(seg, w, h):
-    """Inner drawing frame from the long border lines, else the page with a margin."""
+    """Inner drawing frame from the border lines, else the page with a margin.
+
+    A border line runs along nearly the whole page, close to its edge. A long product can be drawn over
+    60 % of the page: taking its edges for the border would drop every view beyond them."""
     x0, y0, x1, y1 = 0.0, 0.0, w, h
     length = np.hypot(seg[:, 2] - seg[:, 0], seg[:, 3] - seg[:, 1])
-    vertical = (np.abs(seg[:, 2] - seg[:, 0]) < 1) & (length > 0.6 * h)
-    horizontal = (np.abs(seg[:, 3] - seg[:, 1]) < 1) & (length > 0.6 * w)
+    vertical = (np.abs(seg[:, 2] - seg[:, 0]) < 1) & (length > 0.8 * h)
+    horizontal = (np.abs(seg[:, 3] - seg[:, 1]) < 1) & (length > 0.8 * w)
     xs = seg[vertical, 0]
     ys = seg[horizontal, 1]
     if len(xs):
-        left, right = xs[xs < w / 2], xs[xs > w / 2]
+        left, right = xs[xs < 0.12 * w], xs[xs > 0.88 * w]
         x0 = left.max() if len(left) else x0
         x1 = right.min() if len(right) else x1
     if len(ys):
-        top, bottom = ys[ys < h / 2], ys[ys > h / 2]
+        top, bottom = ys[ys < 0.12 * h], ys[ys > 0.88 * h]
         y0 = top.max() if len(top) else y0
         y1 = bottom.min() if len(bottom) else y1
     return [x0 + 4, y0 + 4, x1 - 4, y1 - 4]
