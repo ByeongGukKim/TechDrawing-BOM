@@ -12,6 +12,9 @@ input/
 output/
 v2/data/
 
+# Tests (hold data from customer drawings)
+tests/
+
 # Confidential files
 *.pdf
 *.dwg
