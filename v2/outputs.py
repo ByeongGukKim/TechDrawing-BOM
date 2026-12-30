@@ -102,16 +102,20 @@ def models(parts, shapes, items):
 
 
 def viewer(records, title, status):
+    """The 3D page of one drawing or part: one file that also works when saved and opened by itself."""
     assets = {e: (ROOT / "viewer" / f"viewer.{e}").read_text("utf8") for e in ("html", "css", "js")}
+    theme = (ROOT / "viewer" / "theme.css").read_text("utf8")
     script = assets["js"].removeprefix("export default ")
-    payload = json.dumps({"parts": records}, ensure_ascii=False, allow_nan=False).replace("<", r"<")
+    payload = json.dumps({"parts": records}, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+    one = len(records) < 2  # nothing to list, take apart or look inside of
+    scene = assets["html"].replace('class="scene"', 'class="scene one"') if one else assets["html"]
     return f"""<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)}</title><style>
-body{{margin:16px auto;padding:0 14px;background:#f1f5fb;max-width:1320px;color:#132949;font:14px 'Malgun Gothic',sans-serif}}
-{assets["css"]}
-.stage{{height:clamp(360px,62vh,780px)}} #list{{max-height:62vh}}
-</style><h3>{escape(title)}</h3><p>{escape(status)} · 용접 전 부품 · 완성품 1개 기준. 제작 전 원본 도면을 확인하세요.</p>
-{assets["html"]}<script>({script})({{parentElement:document,data:{payload}}})</script></html>""".encode()
+{theme}{assets["css"]}
+body{{display:flex;flex-direction:column;height:100vh;min-height:420px;padding:8px}}header{{padding:0 2px 6px}}h1{{font-size:18px;margin:0;display:inline}}
+.scene{{flex:1;min-height:0}}
+</style><header><h1>{escape(title)}</h1> <span class="soft">{escape(status)}{"" if one else " · 용접 전 부품, 완성품 1개 기준"}</span></header>
+{scene}<script>({script})({{parentElement:document,data:{payload}}})</script></html>""".encode()
 
 
 def bom_rows(items, quantity):

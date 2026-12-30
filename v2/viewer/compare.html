@@ -1,0 +1,21 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>@TITLE@</title>
+<style>@CSS@</style></head><body class="@KIND@">
+<main id="panes">
+  <div id="model" aria-label="3D">@SCENE@<p class="none" hidden>3D가 없습니다.</p></div>
+  <div id="divider" role="separator" tabindex="0" aria-orientation="vertical" aria-label="3D와 도면의 너비" aria-valuemin="20" aria-valuemax="80" title="끌어서 너비 조절 · 두 번 누르면 반반"></div>
+  <section id="sheet" aria-label="도면">
+    <div class="tools"><b id="name"></b><span class="group" id="pages" aria-label="쪽"></span>
+      <span class="group"><button id="plain">원본</button><button id="over" title="검증 때 3D를 도면에 겹친 그림">3D 선 겹쳐 보기</button></span>
+      <span class="end"><button id="find" title="선택한 부품이 그려진 곳으로 갑니다. 다시 누르면 다음 뷰">도면에서 찾기</button><button id="fit">맞춤</button></span></div>
+    <div class="stage"><canvas id="paper" tabindex="0" aria-label="도면. 휠로 확대, 드래그로 이동, 방향키와 + − 0"></canvas>
+      <div id="legend" hidden><span><i style="background:#e60000"></i>3D 선</span><span><i style="background:#ff9600;height:1px"></i>3D의 숨은 선</span><span><i class="box" style="border-color:#c800c8"></i>도면에만 있는 선</span><span><i class="box" style="border-color:#00c8e6"></i>3D에만 있는 선</span><span><i class="box" style="border-color:#8fc0ff;background:#a6cdff"></i>도면 밖으로 나온 3D</span><span><i class="box" style="border-color:#00aa00"></i>3D가 빈 곳</span></div>
+      <div class="zoom"><button id="less" aria-label="도면 축소">−</button><button id="more" aria-label="도면 확대">＋</button></div>
+      <p class="none" hidden>도면 파일이 없습니다.</p></div>
+  </section>
+</main>
+<section id="look" aria-label="확인할 것"></section>
+<section id="bom" aria-label="BOM"><header><b>BOM</b> <span class="soft" id="sum"></span><button id="tall" aria-pressed="false">표 크게</button></header>
+  <div><table><thead><tr><th></th><th>부품 ID</th><th>부품명</th><th>규격</th><th>가공</th><th>재질</th><th class="n">수량(1개당)</th><th class="n">총수량</th><th>확인 필요</th></tr></thead><tbody></tbody></table></div></section>
+<script>const D=@DATA@;
+const viewer=@VIEWER@;
+@SCRIPT@</script></body></html>

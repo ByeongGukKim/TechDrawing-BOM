@@ -1,7 +1,9 @@
 export default function({
     parentElement,
-    data
+    data,
+    onpick
 }) {
+    // `onpick(kind, part id or null)` is told what the user picks here; the returned function cleans up and has select().
     const $ = s => parentElement.querySelector('#' + s),
         cv = $('cv'),
         ctx = cv.getContext('2d'),
@@ -49,7 +51,7 @@ export default function({
         id.textContent = p.code;
         count.textContent = '×' + members.length;
         b.append(swatch, id, document.createTextNode(p.name), count);
-        b.onclick = () => select(k);
+        b.onclick = () => pick(k);
         list.append(b);
         return b;
     });
@@ -90,13 +92,20 @@ export default function({
             block: 'nearest',
             container: 'nearest'
         });
+        if (solo && k !== selected) {
+            zoom = 1;
+            px = py = 0
+        }
         selected = k;
         picked = i;
         if (k < 0) solo = false;
         if (inside && k >= 0 && kinds[k].some(n => opened.includes(n))) inside = false;
-        zoom = 1;
-        px = py = 0;
         draw()
+    }
+
+    function pick(k, i = -1) {
+        select(k, i);
+        onpick?.(k, i < 0 ? null : parts[i].id)
     }
 
     function setSpread(v) {
@@ -109,8 +118,8 @@ export default function({
     }
 
     function reset() {
-        selected = -1;
-        inside = solo = false;
+        inside = false;
+        pick(-1);
         setSpread(0);
         changeCam('iso')
     }
@@ -122,17 +131,15 @@ export default function({
     parentElement.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => changeCam(b.dataset.cam));
     $('clear').onclick = () => {
         inside = false;
-        select(-1)
+        pick(-1)
     };
     $('reset').onclick = reset;
     $('cut').onclick = () => {
         inside = !inside;
-        solo = false;
-        select(-1)
+        pick(-1)
     };
     $('join').onclick = () => {
         inside = false;
-        selected = -1;
         setSpread(0)
     };
     $('split').onclick = () => {
@@ -158,19 +165,19 @@ export default function({
         if (!frame) frame = requestAnimationFrame(render)
     }
     // Rasterize triangles with a depth buffer and a matching face-picking buffer.
-    let ids, zbuf, pixels, im, W, H;
+    let ids, zbuf, ghost, pixels, im, W, H;
 
     function render() {
         frame = 0;
         const members = kinds[selected],
             target = members && parts[picked < 0 ? members[0] : picked];
-        $('title').textContent = target ? target.code + ' · ' + target.name + ' · ' + members.length + '개' : inside ? '내부 구조 · 앞쪽 부품 숨김' : '완성품 1개 · 구성 후보 ' + kinds.length + '종 ' + parts.length + '개';
-        $('desc').textContent = target ? (members.length > 1 ? '위치 ' + (picked < 0 ? target.members ?? members.map(n => parts[n].id).join(', ') : target.id) + '　·　' : '') + target.note : '부품을 클릭해 분할 근거를 확인하세요. 분해 슬라이더로 조립 위치를 비교할 수 있습니다.';
+        $('title').textContent = target ? [target.code, target.name, members.length + '개'].filter(Boolean).join(' · ') : inside ? '내부 구조 · 앞쪽 부품 숨김' : parts.length === 1 ? parts[0].name : '부품 ' + kinds.length + '종 · ' + parts.length + '개';
+        $('desc').textContent = target ? (members.length > 1 ? '위치 ' + (picked < 0 ? target.members ?? members.map(n => parts[n].id).join(', ') : target.id) + ' · ' : '') + target.note : parts.length > 1 ? '부품을 누르면 이름과 규격이 나옵니다.' : parts[0]?.note ?? '';
         $('solo').disabled = !target;
         $('pic').hidden = !target?.image;
         if (target?.image && $('pic').src !== target.image) $('pic').src = target.image;
         $('solo').textContent = solo ? '조립 위치 보기' : '선택 부품만 보기';
-        $('mode').textContent = (solo ? '단독 보기' : inside ? '내부 보기' : spread ? '분해 보기' : '조립 상태') + '　 /　' + Math.round(zoom * 100) + '%';
+        $('mode').textContent = (solo ? '단독 보기' : inside ? '내부 보기' : spread ? '분해 보기' : '조립 상태') + ' · ' + Math.round(zoom * 100) + '%';
         $('pct').textContent = Math.round(spread * 100) + '%';
         $('join').classList.toggle('active', spread === 0 && !solo);
         $('split').classList.toggle('active', spread > 0 && !solo);
@@ -189,10 +196,12 @@ export default function({
             H = cv.height = h;
             im = ctx.createImageData(w, h);
             pixels = im.data;
-            ids = new Int8Array(w * h);
+            ids = new Int16Array(w * h);
+            ghost = new Uint8Array(w * h);
             zbuf = new Float32Array(w * h)
         }
         ids.fill(-1);
+        ghost.fill(0);
         zbuf.fill(-1e9);
         pixels.fill(0);
         let ca = Math.cos(theta),
@@ -226,8 +235,9 @@ export default function({
         let unit = Math.min((W - 60 * dpr) / (maxx - minx), (H - 78 * dpr) / (maxy - miny)) * zoom,
             tx = (W - unit * (maxx + minx)) * .5 + px * dpr,
             ty = (H - unit * (maxy + miny)) * .5 + py * dpr;
-        for (let i = 0; i < parts.length; i++) {
-            if (!visible(i)) continue;
+        // The lit parts come last, so what hides them is known and they can shine through it.
+        const order = [...parts.keys()].filter(visible).sort((a, b) => (parts[a].kind === selected) - (parts[b].kind === selected));
+        for (const i of order) {
             let p = parts[i],
                 a = p.points,
                 t = p.tri,
@@ -266,7 +276,10 @@ export default function({
                     for (let X = left, idx = Y * W + left; X <= right; X++, idx++, P += r / A, Q -= v / A) {
                         if (P < -.00001 || Q < -.00001 || P + Q > 1.00001) continue;
                         let zz = z + P * (a[b + 2] - z) + Q * (a[c + 2] - z);
-                        if (zz < zbuf[idx]) continue;
+                        if (zz < zbuf[idx]) {
+                            if (p.kind === selected) ghost[idx] = 1;
+                            continue
+                        }
                         zbuf[idx] = zz;
                         ids[idx] = i;
                         let n = idx * 4;
@@ -278,8 +291,15 @@ export default function({
                 }
             }
         }
+        let lit = 0;
         for (let j = W + 1; j < W * H - W - 1; j++) {
             if (ids[j] < 0) continue;
+            if (ghost[j] || parts[ids[j]].kind === selected) lit++;
+            if (ghost[j] && parts[ids[j]].kind !== selected) {
+                pixels[j * 4] = pixels[j * 4] * .55 + 112;
+                pixels[j * 4 + 1] = pixels[j * 4 + 1] * .55 + 64;
+                pixels[j * 4 + 2] = pixels[j * 4 + 2] * .55 + 16
+            }
             let edge = ids[j] !== ids[j + 1] || ids[j] !== ids[j + W] || ids[j] !== ids[j - 1] || ids[j] !== ids[j - W];
             let diff = Math.max(Math.abs(zbuf[j] - zbuf[j + 1]), Math.abs(zbuf[j] - zbuf[j + W]));
             if (edge || diff * unit > 7) {
@@ -291,6 +311,22 @@ export default function({
             }
         }
         ctx.putImageData(im, 0, 0);
+        if (target && lit < 80 && members.length <= 12) { // too small to notice
+            ctx.strokeStyle = '#e07400';
+            ctx.lineWidth = 2 * dpr;
+            for (const p of members.filter(visible).map(n => parts[n])) {
+                let [x0, y0, x1, y1] = [W, H, 0, 0];
+                for (let k = 0; k < p.points.length; k += 3) {
+                    x0 = Math.min(x0, p.points[k]);
+                    x1 = Math.max(x1, p.points[k]);
+                    y0 = Math.min(y0, p.points[k + 1]);
+                    y1 = Math.max(y1, p.points[k + 1])
+                }
+                ctx.beginPath();
+                ctx.arc((x0 + x1) / 2, (y0 + y1) / 2, 11 * dpr, 0, 7);
+                ctx.stroke()
+            }
+        }
     }
     cv.onpointerdown = e => {
         cv.setPointerCapture(e.pointerId);
@@ -325,8 +361,8 @@ export default function({
         if (drag && !drag.moved && ids) {
             let b = cv.getBoundingClientRect(),
                 n = ids[Math.floor((e.clientY - b.y) * H / b.height) * W + Math.floor((e.clientX - b.x) * W / b.width)];
-            if (!(n >= 0) || n === picked) select(-1);
-            else select(parts[n].kind, n)
+            if (!(n >= 0) || n === picked) pick(-1);
+            else pick(parts[n].kind, n)
         }
         drag = null
     };
@@ -339,9 +375,10 @@ export default function({
     const observer = new ResizeObserver(draw);
     observer.observe(cv);
     draw();
-    return () => {
+    return Object.assign(() => {
         observer.disconnect();
-        cancelAnimationFrame(frame);
-    };
-
+        cancelAnimationFrame(frame)
+    }, {
+        select: (k, id = null) => select(k, id === null ? -1 : parts.findIndex(p => p.id === id))
+    })
 }

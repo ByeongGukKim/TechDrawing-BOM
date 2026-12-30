@@ -13,6 +13,7 @@ import numpy as np
 
 import library
 import model3d
+import ui
 
 ROOT = Path(__file__).parent
 
@@ -203,4 +204,4 @@ def page(products, entries, drawings):
             info[e["id"]] = {"spec": e["spec"], "mach": s["machining"], "mat": s["material"], "use": e["drawings"],
                              "dim": size_key(s["spec"], s["material"]), "pic": base64.b64encode(s["picture"]).decode()}
     text = json.dumps({"prods": data, "info": info}, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    return (ROOT / "viewer" / "shared.html").read_text(encoding="utf8").replace("@DATA@", text)
+    return (ROOT / "viewer" / "shared.html").read_text(encoding="utf8").replace("@THEME@", ui.theme()).replace("@DATA@", text)

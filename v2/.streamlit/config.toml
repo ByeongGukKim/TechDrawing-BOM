@@ -1,0 +1,28 @@
+# Colours and type of the v2 screens. viewer/theme.css holds the same values for the 3D pages.
+[theme]
+base = "light"
+primaryColor = "#0b4f8a"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f6f9"
+textColor = "#10131a"
+borderColor = "#cdd2db"
+linkColor = "#0b4f8a"
+redColor = "#c1121f"
+orangeColor = "#965900"
+greenColor = "#1d6b3f"
+blueColor = "#0b4f8a"
+dataframeBorderColor = "#cdd2db"
+dataframeHeaderBackgroundColor = "#f4f6f9"
+font = "Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif"
+baseFontSize = 15
+baseRadius = "4px"
+buttonRadius = "4px"
+showWidgetBorder = true
+headingFontSizes = ["22px", "18px", "16px"]
+headingFontWeights = [700, 700, 700]
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
