@@ -14,6 +14,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 COLORS = ["2f6fde", "e0703a", "2a9d6f", "c94f7c", "7a5cd1", "c9a227", "3aa6c9", "8a8f3a", "d1495b", "5c7a99"]
 KIND_KO = {"plate": "판재", "block": "블록", "pipe": "파이프", "bar": "환봉/각재", "purchased": "구매품", "other": "기타"}
 ROOT = Path(__file__).parent
+CHECK = "확인 필요"  # column: why a person should look at the holes of a part
 
 
 def spec(part):
@@ -57,6 +58,11 @@ def machining(part):
     return ", ".join(f"{n} ×{c}" for n, c in sorted(counts.items()))
 
 
+def checks(parts, known=()):
+    """Why the holes of these parts need a person's look: every reason once, after those already `known`."""
+    return list(dict.fromkeys([*known, *(r for p in parts for r in p.get("checks") or [])]))
+
+
 def item_code(i):
     return chr(ord("A") + i) if i < 26 else f"Z{i - 25}"
 
@@ -77,6 +83,7 @@ def models(parts, shapes, items):
             "verts": np.round(v, 3).ravel().tolist(), "tri": [int(t) for t in tri],
             "note": f"{spec(p)} · {KIND_KO.get(p['kind'], p['kind'])} · {p['material']} · 확신 {p['confidence']}"
                     + (f" · 가공 {machining(p)}" if p.get("holes") else "")
+                    + (f" · {CHECK}: {' / '.join(checks([p]))}" if p.get("checks") else "")
                     + (f" · {p['note']}" if p["note"] else ""),
             "label": "", "ref": None, "marks": [],
             "bounds": [v.min(axis=0).tolist(), v.max(axis=0).tolist()],
@@ -114,7 +121,8 @@ def bom_rows(items, quantity):
         p = members[0]
         rows.append({
             "품번": item_code(i), "부품명": p["name"], "종류": KIND_KO.get(p["kind"], p["kind"]), "재질": material,
-            "규격": spec(p), "가공": machining(p), "수량(1개당)": len(members), "총수량": len(members) * max(quantity, 1),
+            "규격": spec(p), "가공": machining(p), CHECK: " / ".join(checks(members)),
+            "수량(1개당)": len(members), "총수량": len(members) * max(quantity, 1),
             "확신": min((m["confidence"] for m in members), key=["low", "medium", "high"].index),
             "구성 id": ", ".join(m["id"] for m in members), "근거": ", ".join(p["evidence"]), "비고": p["note"],
             "재질 표기": p["material"],
@@ -143,7 +151,7 @@ def workbook(sheets):
         ws.append([])
         for n in notes:
             ws.append([n])
-        for col, width in zip("ABCDEFGHIJKLM", (6, 22, 10, 18, 22, 30, 10, 8, 8, 24, 20, 40, 18)):
+        for col, width in zip("ABCDEFGHIJKLMN", (6, 22, 10, 18, 22, 30, 30, 10, 8, 8, 24, 20, 40, 18)):
             ws.column_dimensions[col].width = width
         for row in ws.iter_rows(min_row=3):
             for cell in row:

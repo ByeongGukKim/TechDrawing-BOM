@@ -29,6 +29,7 @@ import library
 import model3d
 import outputs
 import snap
+import tapcheck
 import verify
 
 
@@ -128,7 +129,8 @@ def _rounds(code, files, description, pages, plain, cfg, hint, answer_file, fold
         answer, drilled, hole_warnings = holes.add(answer, description, pages, report, cfg)
         if drilled or moved or resized:
             report, shapes = verify.run(answer, description, pages, cfg)
-        report["warnings"] = report.get("warnings", []) + hole_warnings
+        # Parts whose holes do not agree with the drawing's notes are marked for a person to look at.
+        report["warnings"] = report.get("warnings", []) + hole_warnings + tapcheck.mark(answer, description, pages, report)
         report["holes_added"], report["moved_mm"], report["resized_mm"] = drilled, moved, resized
         (folder / f"model_round{n}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1), encoding="utf8")
         report["usage"] = usage

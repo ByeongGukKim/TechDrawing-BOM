@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS shapes (uid INTEGER PRIMARY KEY AUTOINCREMENT, part_i
                                    material TEXT, kind TEXT, spec TEXT, machining TEXT, part TEXT, features TEXT,
                                    picture BLOB, created TEXT);
 CREATE TABLE IF NOT EXISTS bom (code TEXT, uid INTEGER, name TEXT, quantity INTEGER, total INTEGER, members TEXT,
-                                confidence TEXT, evidence TEXT, noted_material TEXT, note TEXT, PRIMARY KEY (code, uid));
+                                confidence TEXT, evidence TEXT, noted_material TEXT, note TEXT, checks TEXT,
+                                PRIMARY KEY (code, uid));
 CREATE TABLE IF NOT EXISTS counter (next INTEGER);
 """
 
@@ -52,6 +53,8 @@ def connect(db=None):
     try:
         con.executescript(TABLES)
         con.execute("BEGIN IMMEDIATE")
+        if "checks" not in [c["name"] for c in con.execute("PRAGMA table_info(bom)")]:
+            con.execute("ALTER TABLE bom ADD COLUMN checks TEXT")  # a library made before this column existed
         yield con
         con.execute("COMMIT")
     except BaseException:
@@ -106,6 +109,7 @@ def register(folder, db=None):
         for row in con.execute("SELECT uid, material, features FROM shapes ORDER BY uid"):
             known.setdefault(row["material"], []).append((row["uid"], json.loads(row["features"])))
         con.execute("DELETE FROM bom WHERE code = ?", (code,))
+        reasons = {}
         for members, material, f, image in items:
             p = members[0]
             uid = next((u for u, g in known.get(material, []) if identity.same(g, f)), None)
@@ -114,14 +118,17 @@ def register(folder, db=None):
                     "INSERT INTO shapes (part_id, material, kind, spec, machining, part, features, picture, created)"
                     " VALUES (?,?,?,?,?,?,?,?,?)",
                     (_new_id(con), material, outputs.KIND_KO.get(p["kind"], p["kind"]), outputs.spec(p),
-                     outputs.machining(p), json.dumps(p, ensure_ascii=False), json.dumps(f), image, now)).lastrowid
+                     outputs.machining(p), json.dumps({k: v for k, v in p.items() if k != "checks"}, ensure_ascii=False),
+                     json.dumps(f), image, now)).lastrowid
+            reasons[uid] = outputs.checks(members, reasons.get(uid, []))
             con.execute(
-                "INSERT INTO bom VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (code, uid) DO UPDATE SET"
+                "INSERT INTO bom (code, uid, name, quantity, total, members, confidence, evidence, noted_material, note,"
+                " checks) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (code, uid) DO UPDATE SET"
                 " quantity = quantity + excluded.quantity, total = total + excluded.total,"
-                " members = members || ', ' || excluded.members",
+                " members = members || ', ' || excluded.members, checks = excluded.checks",
                 (code, uid, p["name"], len(members), len(members) * quantity, ", ".join(m["id"] for m in members),
                  min((m["confidence"] for m in members), key=["low", "medium", "high"].index),
-                 ", ".join(p["evidence"]), p["material"], p["note"]))
+                 ", ".join(p["evidence"]), p["material"], p["note"], json.dumps(reasons[uid], ensure_ascii=False)))
         con.execute("INSERT OR REPLACE INTO drawings VALUES (?,?,?,?,?,?,?)",
                     (code, result.get("name", ""), result["verdict"], json.dumps(result["reasons"], ensure_ascii=False),
                      quantity, folder.parent.name, now))
@@ -163,13 +170,14 @@ def sync(output=None, db=None):
 
 # ---------------------------------------------------------------- reading and editing
 def parts(db=None):
-    """One entry per ID: its shapes and how many each drawing uses."""
+    """One entry per ID: its shapes, how many each drawing uses, and per drawing why a person should look at it."""
     with connect(db) as con:
         shapes = con.execute("SELECT uid, part_id, material, kind, spec, machining, picture FROM shapes ORDER BY uid").fetchall()
-        used = con.execute("SELECT code, uid, name, quantity, total FROM bom ORDER BY code").fetchall()
+        used = con.execute("SELECT code, uid, name, quantity, total, checks FROM bom ORDER BY code").fetchall()
     out, by_uid = {}, {}
     for s in shapes:
-        entry = out.setdefault(s["part_id"], {"id": s["part_id"], "shapes": [], "names": Counter(), "drawings": {}, "total": 0})
+        entry = out.setdefault(s["part_id"], {"id": s["part_id"], "shapes": [], "names": Counter(), "drawings": {}, "total": 0,
+                                               "checks": {}})
         entry["shapes"].append(dict(s))
         by_uid[s["uid"]] = entry
     for u in used:
@@ -177,6 +185,10 @@ def parts(db=None):
         entry["names"][u["name"]] += 1
         entry["drawings"][u["code"]] = entry["drawings"].get(u["code"], 0) + u["quantity"]
         entry["total"] += u["total"]
+        for reason in json.loads(u["checks"] or "[]"):
+            seen = entry["checks"].setdefault(u["code"], [])
+            if reason not in seen:
+                seen.append(reason)
     for e in out.values():
         more = len(e["shapes"]) - 1
         e["spec"] = e["shapes"][0]["spec"] + (f" 외 형상 {more}개" if more else "")
@@ -194,9 +206,9 @@ def bom(code=None, db=None):
         rows = con.execute("SELECT * FROM bom JOIN shapes USING (uid) WHERE ? IS NULL OR code = ? ORDER BY code, bom.rowid",
                            (code, code)).fetchall()
     return [{"도면번호": r["code"], "부품 ID": r["part_id"], "부품명": r["name"], "종류": r["kind"], "재질": r["material"],
-             "규격": r["spec"], "가공": r["machining"], "수량(1개당)": r["quantity"], "총수량": r["total"],
-             "확신": r["confidence"], "구성 id": r["members"], "근거": r["evidence"], "재질 표기": r["noted_material"],
-             "비고": r["note"]} for r in rows]
+             "규격": r["spec"], "가공": r["machining"], outputs.CHECK: " / ".join(json.loads(r["checks"] or "[]")),
+             "수량(1개당)": r["quantity"], "총수량": r["total"], "확신": r["confidence"], "구성 id": r["members"],
+             "근거": r["evidence"], "재질 표기": r["noted_material"], "비고": r["note"]} for r in rows]
 
 
 def shape_part(uid, db=None):
@@ -223,10 +235,12 @@ def workbook(db=None):
     for e in entries:
         s = e["shapes"][0]
         listing.append({"부품 ID": e["id"], "부품명": e["names"].most_common(1)[0][0] if e["names"] else "", "종류": s["kind"],
-                        "재질": s["material"], "규격": e["spec"], "가공": s["machining"], "사용 도면 수": len(e["drawings"]),
+                        "재질": s["material"], "규격": e["spec"], "가공": s["machining"],
+                        outputs.CHECK: " / ".join(f"{c}: {r}" for c, rs in e["checks"].items() for r in rs),
+                        "사용 도면 수": len(e["drawings"]),
                         "총수량": e["total"], **{c: e["drawings"].get(c) for c in codes}})
-    sheets = [("부품 목록", listing, (12, 24, 9, 16, 34, 34, 8, 8) + (9,) * len(codes)),
-              ("도면별 BOM", bom(db=db), (17, 12, 24, 9, 16, 34, 34, 8, 8, 8, 24, 20, 20, 40)),
+    sheets = [("부품 목록", listing, (12, 24, 9, 16, 34, 34, 34, 8, 8) + (9,) * len(codes)),
+              ("도면별 BOM", bom(db=db), (17, 12, 24, 9, 16, 34, 34, 34, 8, 8, 8, 24, 20, 20, 40)),
               ("도면", [{"도면번호": d["code"], "도면명": d["name"], "판정": d["verdict"], "제작 수량": d["quantity"],
                        "분석": d["run"][:15], "판정 사유": " / ".join(d["reasons"])} for d in dwg], (17, 26, 10, 8, 16, 90))]
     book = Workbook()

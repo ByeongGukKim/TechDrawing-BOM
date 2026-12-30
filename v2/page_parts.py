@@ -62,24 +62,30 @@ d.download_button("엑셀로 받기", library.workbook, "부품목록.xlsx", wid
 tab_parts, tab_shared, tab_bom = st.tabs(["부품별", "공용 부품 3D", "도면별 BOM"], on_change="rerun", key="parts_tab")
 
 with tab_parts:
-    left, middle, right = st.columns([2, 2, 1.3], vertical_alignment="bottom")
+    left, middle, right, last = st.columns([2, 2, 1.3, 1.1], vertical_alignment="bottom")
     words = left.text_input("찾기", placeholder="ID, 부품명, 규격, 재질, 가공 (예: 26 × 40 M5)").lower().split()
     only = middle.multiselect("이 도면에 쓰인 부품", [d["code"] for d in drawings])
     shared = right.toggle("2장 이상에서 쓰는 부품만")
+    doubtful = last.toggle("확인 필요만", help="구멍·탭이 도면의 표기와 맞지 않아 사람이 봐야 하는 부품입니다.")
 
     def text(e):
         s = e["shapes"][0]
         return " ".join([e["id"], *e["names"], s["kind"], s["material"], s["spec"], s["machining"]]).lower()
 
     shown = [e for e in entries if all(w in text(e) for w in words) and all(c in e["drawings"] for c in only)
-             and (not shared or len(e["drawings"]) > 1)]
-    st.caption(f"{len(shown)}종 표시 · ID 칸을 두 번 클릭하면 바꿀 수 있습니다.")
+             and (not shared or len(e["drawings"]) > 1) and (not doubtful or e["checks"])]
+    st.caption(f"{len(shown)}종 표시 · 확인 필요 {sum(bool(e['checks']) for e in shown)}종 · ID 칸을 두 번 클릭하면 바꿀 수 있습니다.")
+    def doubt(e):
+        reasons = list(dict.fromkeys(r for rs in e["checks"].values() for r in rs))
+        return (f"{len(reasons)}건: " if len(reasons) > 1 else "") + " / ".join(reasons)
+
     table = pd.DataFrame([{
         "형상": image(e["shapes"][0]), "ID": e["id"], "부품명": e["names"].most_common(1)[0][0] if e["names"] else "",
-        "규격": e["spec"], "가공": e["shapes"][0]["machining"], "재질": e["shapes"][0]["material"],
+        "규격": e["spec"], "가공": e["shapes"][0]["machining"], "확인 필요": doubt(e),
+        "재질": e["shapes"][0]["material"],
         "도면 수": len(e["drawings"]), "도면별 수량(1개당)": ", ".join(f"{short(c)} ×{n}" for c, n in e["drawings"].items()),
         "총수량": e["total"],
-    } for e in shown], columns=["형상", "ID", "부품명", "규격", "가공", "재질", "도면 수", "도면별 수량(1개당)", "총수량"])
+    } for e in shown], columns=["형상", "ID", "부품명", "규격", "가공", "확인 필요", "재질", "도면 수", "도면별 수량(1개당)", "총수량"])
     # A new key drops typed values whenever the rows change, so an edit can never land on another part.
     key = f"parts{st.session_state.get('parts_saved', 0)}_{hash(tuple(e['id'] for e in shown))}"
     edited = st.data_editor(
@@ -88,6 +94,7 @@ with tab_parts:
         column_config={"형상": st.column_config.ImageColumn(width="small"),
                        "ID": st.column_config.TextColumn(required=True, max_chars=40),
                        "규격": st.column_config.TextColumn(width="medium"), "가공": st.column_config.TextColumn(width="medium"),
+                       "확인 필요": st.column_config.TextColumn(width="medium", help="이유 전체는 아래 '부품 자세히 보기'에 나옵니다."),
                        "도면별 수량(1개당)": st.column_config.TextColumn(width="medium"),
                        "총수량": st.column_config.NumberColumn(help="1개당 수량 × 도면의 제작 수량")})
     changes = {}
@@ -126,8 +133,11 @@ with tab_parts:
             st.iframe(viewer(shape["uid"], f"{pick['id']} {shape['spec']}"), height=620)
         with info:
             st.write(f"**규격** {shape['spec']}  \n**가공** {shape['machining'] or '없음'}  \n**재질** {shape['material']}")
+            if pick["checks"]:
+                st.write("**확인 필요** 도면의 구멍·탭 표기와 맞지 않습니다.")
+                st.text("\n".join(f"{short(c)}: {r}" for c, rs in pick["checks"].items() for r in rs))  # not markdown
             uses = [r for r in library.bom() if r["부품 ID"] == pick["id"]]
-            st.dataframe(pd.DataFrame(uses, columns=["도면번호", "부품명", "수량(1개당)", "총수량", "확신", "구성 id", "재질 표기", "비고"]),
+            st.dataframe(pd.DataFrame(uses, columns=["도면번호", "부품명", "수량(1개당)", "총수량", "확신", "구성 id", "확인 필요", "재질 표기", "비고"]),
                          hide_index=True, width="stretch")
 
 # The 3D of whole products takes seconds, so it is made only while its tab is open.
