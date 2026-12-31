@@ -195,6 +195,12 @@ def parts(db=None):
     return sorted(out.values(), key=lambda e: e["id"])
 
 
+def size(db=None):
+    """How many drawings and how many part IDs the library holds."""
+    with connect(db) as con:
+        return tuple(con.execute("SELECT (SELECT COUNT(*) FROM drawings), (SELECT COUNT(DISTINCT part_id) FROM shapes)").fetchone())
+
+
 def drawings(db=None):
     with connect(db) as con:
         return [dict(r, reasons=json.loads(r["reasons"])) for r in con.execute("SELECT * FROM drawings ORDER BY code")]

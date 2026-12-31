@@ -25,21 +25,21 @@ state = st.session_state
 SURE = {"high": "높음", "medium": "보통", "low": "낮음"}
 PLAIN = re.compile(r"[\\`*_{}\[\]()#+.!$:<>~|-]")  # what markdown would act on
 # The panel already names the part, and one part cannot be taken apart: only the drawing area and the view buttons stay.
-ALONE = """body{min-height:0;padding:0}header,.scene.one .slider,.scene.one .info,.scene.one #cut,.scene.one #mode{display:none}
-.scene.one{border:0;border-radius:0}</style>"""
+ALONE = """body{min-height:0;padding:0;background:#fff}header,.scene.one .slider,.scene.one .info,.scene.one #cut,.scene.one #mode{display:none}
+.scene.one{border-radius:0;box-shadow:none}</style>"""
 JOINS = "이미 있는 ID입니다. 저장하면 형상이 다른 부품이 한 ID로 묶입니다."
 # The list and the panel beside it fill the window; each scrolls by itself.
 st.html("""<style>
 .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 18px;font-size:15px}.head h1{font-size:22px;line-height:1.3;margin:0;padding:0}
-.head b{font-variant-numeric:tabular-nums}.head .look b{color:#965900}
+.head b{font-variant-numeric:tabular-nums}.head{color:#667085}.head h1,.head b{color:#1b2130}.head .look b{color:#9a5b00}
 .st-key-rows,.st-key-panel,.st-key-sheet_rows{flex:none;height:max(300px,calc(100vh - 270px))}
-.st-key-panel{height:max(400px,calc(100vh - 172px))}.st-key-panel_part,.st-key-panel_use{overflow:hidden auto;padding:3px}
-.st-key-panel iframe{min-height:240px;border:1px solid #cdd2db;border-radius:4px;display:block}
+.st-key-panel{height:max(400px,calc(100vh - 172px))}.st-key-panel_part,.st-key-panel_use{overflow:hidden auto;padding:14px 16px;background:#fff;border-radius:12px;box-shadow:0 0 0 1px #1b21300d,0 3px 10px #1b21300d}
+.st-key-panel iframe{min-height:240px;border:1px solid #e8ebf1;border-radius:10px;display:block}
 .st-key-fill_shared iframe{height:max(480px,calc(100vh - 182px))}
 .st-key-rows [data-testid="stElementToolbar"]{display:none}
 .part h2{font-size:20px;line-height:1.35;margin:0;padding:0;overflow-wrap:anywhere}.part h2 span{font-weight:400;font-size:16px;margin-left:8px}
-.part p,.use{margin:0;line-height:1.5;font-size:14px;overflow-wrap:anywhere}.part .soft,.use.soft{color:#5a6272}.use.soft{font-size:13px;max-height:40px;overflow-y:auto}
-.why{background:#fff4e0;border-radius:4px;padding:5px 10px;font-size:14px;line-height:1.5;max-height:76px;overflow-y:auto}.why b{color:#965900}
+.part p,.use{margin:0;line-height:1.5;font-size:14px;overflow-wrap:anywhere}.part .soft,.use.soft{color:#667085}.use.soft{font-size:13px;max-height:40px;overflow-y:auto}
+.why{background:#fff3dc;border-radius:8px;padding:6px 12px;font-size:14px;line-height:1.5;max-height:76px;overflow-y:auto}.why b{color:#9a5b00}
 </style>""")
 
 if library.pending():
@@ -185,7 +185,7 @@ def choose(shown, number):
     row = next((k for k, e in enumerate(shown) if picked and e is owner[picked]), None)
     data, key = table(shown).drop(columns="도면별 수량(1개당)"), f"parts{number}"
     if row is not None:
-        data = data.style.set_properties(subset=pd.IndexSlice[[row], :], **{"background-color": "#e8f0f8", "color": "#0b4f8a"})
+        data = data.style.set_properties(subset=pd.IndexSlice[[row], :], **{"background-color": "#e8f1fe", "color": "#1668dc"})
     fit("rows", len(shown), 62)
     with st.container(key="rows"):
         st.dataframe(data, key=key, on_select=lambda: clicked(key, [e["shapes"][0]["uid"] for e in shown]), selection_mode="single-cell",
@@ -267,8 +267,7 @@ def many(shown, number, left, right):
 
 # ---------------------------------------------------------------- page
 head = st.container(horizontal=True, wrap=False, vertical_alignment="center")
-counts = [("도면", f"{len(drawings)}장", ""), ("부품 ID", f"{len(entries)}종", ""),
-          ("2장 이상에서 쓰는 부품", f"{sum(len(e['drawings']) > 1 for e in entries)}종", ""),
+counts = [("2장 이상에서 쓰는 부품", f"{sum(len(e['drawings']) > 1 for e in entries)}종", ""),
           ("확인 필요", f"{sum(bool(e['checks']) for e in entries)}종", "look")]
 head.html('<div class="head"><h1>부품 목록</h1>' + "".join(f'<span class="{c}">{n} <b>{v}</b></span>' for n, v, c in counts) + "</div>")
 head.download_button("엑셀로 받기", library.workbook, "부품목록.xlsx", on_click="ignore")

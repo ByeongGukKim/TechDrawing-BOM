@@ -47,7 +47,7 @@ export default function({
             id = document.createElement('span'),
             count = document.createElement('em');
         b.className = 'part';
-        swatch.style.background = '#' + p.color;
+        swatch.style.background = `color-mix(in srgb,#${p.color} 78%,#fff)`; // as soft as in the 3D
         id.textContent = p.code;
         count.textContent = '×' + members.length;
         b.append(swatch, id, document.createTextNode(p.name), count);
@@ -58,7 +58,7 @@ export default function({
     parts.forEach(p => {
         let v = p.verts,
             f = p.tri;
-        p.rgb = [0, 2, 4].map(a => parseInt(p.color.slice(a, a + 2), 16));
+        p.rgb = [0, 2, 4].map(a => parseInt(p.color.slice(a, a + 2), 16) * .78 + 56);
         p.points = new Float32Array(v.length);
         p.light = [];
         for (let k = 0; k < f.length; k += 3) {
@@ -304,7 +304,7 @@ export default function({
             let diff = Math.max(Math.abs(zbuf[j] - zbuf[j + 1]), Math.abs(zbuf[j] - zbuf[j + W]));
             if (edge || diff * unit > 7) {
                 let n = j * 4,
-                    fac = parts[ids[j]].kind === selected ? .64 : edge ? .55 : .73;
+                    fac = parts[ids[j]].kind === selected ? .64 : edge ? .6 : .78;
                 pixels[n] *= fac;
                 pixels[n + 1] *= fac;
                 pixels[n + 2] *= fac;

@@ -62,8 +62,8 @@ const sheet = (() => {
                 ctx.drawImage(pictures.get(v), ...v.crop);
                 ctx.restore();
             }
-            ctx.font = `700 ${12 / k}px "Malgun Gothic",sans-serif`;
-            ctx.fillStyle = '#5a6272';
+            ctx.font = `700 ${12 / k}px Pretendard,"Malgun Gothic",sans-serif`;
+            ctx.fillStyle = '#667085';
             for (const v of views) ctx.fillText(v.id, v.box[0] - 6, v.box[1] - 11);
         }
         for (const s of spots.filter(s => s.page === now.n)) paint(s);
@@ -71,7 +71,7 @@ const sheet = (() => {
 
     function paint(s) {
         const [x0, y0, x1, y1] = s.box, r = 10 / k;
-        ctx.strokeStyle = s.shown ? '#0b4f8a' : '#e07400';
+        ctx.strokeStyle = s.shown ? '#1668dc' : '#e07400';
         ctx.lineWidth = 2 / k;
         if (s.path) {
             ctx.save();
@@ -321,7 +321,7 @@ function compare() {
     function table() {
         for (const [i, r] of D.rows.entries()) {
             const tr = make('tr'), dot = make('i');
-            dot.style.background = '#' + r.color;
+            dot.style.background = `color-mix(in srgb,#${r.color} 78%,#fff)`; // as soft as in the 3D
             tr.append(make('td'), ...[r.id, r.name, r.spec, r.mach, r.mat].map(v => make('td', '', v)), make('td', 'n', r.n), make('td', 'n', r.total), make('td', '', r.check));
             tr.firstChild.append(dot);
             for (const td of tr.children) if (td.textContent) td.title = td.textContent;

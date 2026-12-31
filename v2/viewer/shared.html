@@ -3,16 +3,16 @@
 <style>
 @THEME@
 body{line-height:1.5}p,h2,h3{margin:0}button,input{min-height:34px}
-#app{display:grid;grid-template-columns:290px minmax(0,1fr);height:100vh}
-aside{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
-aside label{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--soft)}aside input{width:100%;margin-top:3px;font-size:14px;color:var(--ink)}
+#app{display:grid;grid-template-columns:290px minmax(0,1fr);gap:12px;height:100vh;padding:2px 3px 6px}
+aside,main{background:#fff;border-radius:var(--round);box-shadow:var(--shadow)}aside{display:flex;flex-direction:column;overflow:hidden}
+aside label{padding:12px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--soft)}aside input{width:100%;margin-top:3px;font-size:14px;color:var(--ink)}
 #list{flex:1;overflow-y:auto;padding:2px 12px 16px}#list h3{font-size:14px;margin:10px 0 6px}
-#list button{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;width:100%;text-align:left;padding:5px 8px;margin-bottom:5px;line-height:1.35}#list img{width:56px;height:46px;object-fit:contain}#list b{display:block;font-size:14px}#list span span{font-size:13px;font-weight:400;color:var(--soft)}
+#list button{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;width:100%;text-align:left;padding:6px 8px;margin-bottom:2px;border-color:transparent;line-height:1.35}#list img{width:56px;height:46px;object-fit:contain}#list b{display:block;font-size:14px}#list span span{font-size:13px;font-weight:400;color:var(--soft)}
 main{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
-#head{border-bottom:1px solid var(--line);padding:8px 14px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}#head img{width:80px;height:70px;object-fit:contain;border:1px solid var(--line);border-radius:4px}
+#head{border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}#head img{width:80px;height:70px;object-fit:contain;border:1px solid var(--line);border-radius:8px}
 #info{flex:1 1 220px}#info h2{font-size:20px;line-height:1.35}#info h2 span{font-weight:400;font-size:16px;margin-left:8px}#info .sum{font-size:15px}
 #cams{flex:0 1 300px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#cams p{width:100%;text-align:right;font-size:13px;color:var(--soft)}
-#twins{flex:1 1 100%;background:var(--amberbg);border-radius:4px;padding:5px 10px;font-size:14px;max-height:84px;overflow-y:auto}#twins:empty{display:none}#twins button{min-height:28px;padding:0 8px;font-weight:700;margin:2px 4px 2px 0}#twins span{display:inline-block;margin-right:14px}
+#twins{flex:1 1 100%;background:var(--amberbg);border-radius:8px;padding:6px 12px;font-size:14px;max-height:84px;overflow-y:auto}#twins:empty{display:none}#twins button{min-height:28px;padding:0 8px;font-weight:700;margin:2px 4px 2px 0}#twins span{display:inline-block;margin-right:14px}
 #cards{overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(310px,1fr);gap:1px;background:var(--line)}#cards.one{grid-template-columns:minmax(0,1fr)}.card:last-child:nth-child(odd){grid-column:1/-1}#cards.few{grid-auto-rows:minmax(480px,1fr)}
 .card{background:#fff;display:flex;flex-direction:column;overflow:hidden}.card header{padding:8px 14px 6px;line-height:1.4}.card header b{font-size:16px}.card header .n{font-weight:700;float:right}
 .card.gone{padding:8px 14px;min-height:0}
@@ -20,7 +20,7 @@ main{display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
 .view{position:relative;overflow:hidden}.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.view svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .whole canvas{cursor:grab;touch-action:pan-y}.near{border-left:1px solid var(--line)}.few .near{border-left:0;border-top:1px solid var(--line)}.near canvas{cursor:pointer}
 .step{grid-column:1/-1;display:flex;gap:4px 8px;align-items:center;min-height:68px;padding:5px 10px;border-top:1px solid var(--line);font-size:14px;line-height:1.35}.step span{flex:1}.step button{flex:none;min-width:34px;padding:0;font-size:18px;line-height:1}.step>b{font-variant-numeric:tabular-nums;white-space:nowrap}
-@media(max-width:900px){#app{display:block;height:auto}aside{border-right:0;border-bottom:1px solid var(--line)}#list{max-height:240px}main{display:block}#cams{justify-content:flex-start}#cams p{text-align:left}#cards{overflow:visible}}
+@media(max-width:900px){#app{display:block;height:auto}aside{margin-bottom:12px}#list{max-height:240px}main{display:block}#cams{justify-content:flex-start}#cams p{text-align:left}#cards{overflow:visible}}
 @media(max-width:640px){#cards,#cards.few{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}.body,.few .body{grid-template:260px 240px auto/minmax(0,1fr)}.near{border-left:0;border-top:1px solid var(--line)}}
 </style></head><body><div id="app">
 <aside><label>부품 찾기<input id="find" type="search" placeholder="ID, 규격, 구멍 (예: 26 40 M5)"></label><nav id="list" aria-label="공용 부품"></nav></aside>

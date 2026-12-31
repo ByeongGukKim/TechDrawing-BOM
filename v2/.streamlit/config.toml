@@ -1,25 +1,33 @@
 # Colours and type of the v2 screens. viewer/theme.css holds the same values for the 3D pages.
+[server]
+enableStaticServing = true
+
 [theme]
 base = "light"
-primaryColor = "#0b4f8a"
+primaryColor = "#1668dc"
 backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f4f6f9"
-textColor = "#10131a"
-borderColor = "#cdd2db"
-linkColor = "#0b4f8a"
-redColor = "#c1121f"
-orangeColor = "#965900"
-greenColor = "#1d6b3f"
-blueColor = "#0b4f8a"
-dataframeBorderColor = "#cdd2db"
-dataframeHeaderBackgroundColor = "#f4f6f9"
+secondaryBackgroundColor = "#f6f8fb"
+textColor = "#1b2130"
+borderColor = "#d6dce6"
+linkColor = "#1668dc"
+redColor = "#c8232c"
+orangeColor = "#9a5b00"
+greenColor = "#1a7544"
+blueColor = "#1668dc"
+dataframeBorderColor = "#eff2f6"
+dataframeHeaderBackgroundColor = "#f6f8fb"
 font = "Pretendard, 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif"
 baseFontSize = 15
-baseRadius = "4px"
-buttonRadius = "4px"
+baseRadius = "8px"
+buttonRadius = "8px"
 showWidgetBorder = true
 headingFontSizes = ["22px", "18px", "16px"]
-headingFontWeights = [700, 700, 700]
+headingFontWeights = [600, 600, 600]
+
+[[theme.fontFaces]]
+family = "Pretendard"
+url = "app/static/PretendardVariable.woff2"
+weight = "45 920"
 
 [client]
 toolbarMode = "minimal"
